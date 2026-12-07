@@ -21,14 +21,9 @@ alter table public.players enable row level security;
 revoke all on public.bets, public.settings, public.players from anon;
 grant select, insert, update, delete on public.bets, public.settings, public.players to authenticated;
 
--- Anyone signed in (only the accounts you create) can see everything.
-create policy "read bets" on public.bets for select to authenticated using (true);
-create policy "add bets" on public.bets for insert to authenticated with check (true);
-create policy "edit bets" on public.bets for update to authenticated using (true) with check (true);
-create policy "delete bets" on public.bets for delete to authenticated using (true);
-create policy "read settings" on public.settings for select to authenticated using (true);
+-- Each login sees and changes only its own bets, settings and name.
+create policy "own bets" on public.bets for all to authenticated using (owner = auth.uid()) with check (owner = auth.uid());
 create policy "own settings" on public.settings for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy "read players" on public.players for select to authenticated using (true);
 create policy "own player" on public.players for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Live updates between the two of you.
@@ -36,6 +31,7 @@ alter publication supabase_realtime add table public.bets, public.settings, publ
 
 -- Private storage for bet slip screenshots.
 insert into storage.buckets (id, name, public) values ('slips', 'slips', false) on conflict (id) do nothing;
-create policy "slips read" on storage.objects for select to authenticated using (bucket_id = 'slips');
-create policy "slips add" on storage.objects for insert to authenticated with check (bucket_id = 'slips');
-create policy "slips delete" on storage.objects for delete to authenticated using (bucket_id = 'slips');
+-- Each login can only reach the slips in its own folder.
+create policy "slips read" on storage.objects for select to authenticated using (bucket_id = 'slips' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "slips add" on storage.objects for insert to authenticated with check (bucket_id = 'slips' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "slips delete" on storage.objects for delete to authenticated using (bucket_id = 'slips' and (storage.foldername(name))[1] = auth.uid()::text);

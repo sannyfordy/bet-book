@@ -1202,7 +1202,7 @@ async function loadPeople() {
 }
 async function saveBet(b) {
   const { id, ...data } = b;
-  const { error } = await sb.from('bets').upsert({ id, owner: data.by || S.me, data: JSON.parse(JSON.stringify(data)), updated_at: new Date().toISOString() });
+  const { error } = await sb.from('bets').upsert({ id, owner: S.me, data: JSON.parse(JSON.stringify(data)), updated_at: new Date().toISOString() });
   if (error) throw error;
   const i = S.bets.findIndex(x => x.id === id); const nb = { ...data, id }; if (i >= 0) S.bets[i] = nb; else S.bets.push(nb);
   renderAll();

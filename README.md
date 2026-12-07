@@ -1,6 +1,6 @@
 # Bet Book
 
-A shared football betting tracker for two people. Log bets by hand or from a bet slip
+A football betting tracker where each login keeps its own private book. Log bets by hand or from a bet slip
 screenshot (read on your device, no AI service), settle them automatically from final scores,
 track P&L, ROI and strike rate, and see a 7-day fixture look-ahead with model probabilities.
 
