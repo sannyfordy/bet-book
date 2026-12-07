@@ -134,7 +134,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   <div class="wrap top">
     <div>
       <h1>Bet Book</h1>
-      <div class="mute small" id="sub">Shared football betting ledger</div>
+      <div class="mute small" id="sub">Your football betting ledger</div>
       <div class="small" id="acct" style="margin-top:6px;color:#cfe0d6"></div>
       <div class="chips" id="who" aria-label="Whose bets"></div>
       <div class="kpis" id="kpis">
@@ -327,8 +327,25 @@ const BB = (() => {
       case 'CARD': return r.hy == null ? null : ou(r.hy + r.ay + (r.hr || 0) + (r.ar || 0), line, sel);
       case 'WTN': if (sel === 'H') return b(fh > fa && fa === 0); if (sel === 'A') return b(fa > fh && fh === 0); return null;
       case 'WBTTS': if (sel === 'H') return b(fh > fa && fa > 0); if (sel === 'A') return b(fa > fh && fh > 0); return null;
+      case 'AGS': case 'FGS': case 'G2': {
+        if (fh + fa === 0) return ['L'];            // 0-0: no scorer, so every scorer bet loses
+        if (!r.gs || !String(L.sel || '').trim()) return null; // no scorer names for this league
+        const mine = r.gs.filter(g => samePlayer(g[1], L.sel));
+        if (L.mkt === 'AGS') return b(mine.length > 0);
+        if (L.mkt === 'G2') return b(mine.length >= 2);
+        const first = r.gs.filter(g => !/\(og\)|own goal/i.test(g[1]))[0];
+        return first ? b(samePlayer(first[1], L.sel)) : null;
+      }
       default: return null;
     }
+  }
+  // "D. Upamecano" matches "Dayot Upamecano" or "Upamecano"
+  function samePlayer(a, b) {
+    const t = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(og\)/g, '').replace(/[^a-z\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+    const x = t(a), y = t(b); if (!x.length || !y.length) return false;
+    const lx = x[x.length - 1], ly = y[y.length - 1];
+    if (lx !== ly) return x.join(' ') === y.join(' ');
+    return x.length === 1 || y.length === 1 || x[0][0] === y[0][0];
   }
   function partsLabel(p) {
     if (!p) return null;
@@ -487,7 +504,7 @@ const BB = (() => {
     return out;
   }
 
-  return { ymd, parseYMD, addDays, dayDiff, today, parseRes, parseFix, canon, sim, findResult, legParts, partsLabel, legMult, betOutcome, pl, staked, settled, buildModels, predict, legProb, leans, form, findTeam };
+  return { ymd, parseYMD, addDays, dayDiff, today, parseRes, parseFix, canon, sim, findResult, legParts, samePlayer, partsLabel, legMult, betOutcome, pl, staked, settled, buildModels, predict, legProb, leans, form, findTeam };
 })();
 if (typeof module !== 'undefined') module.exports = BB;
 
@@ -516,7 +533,14 @@ const MK = {
   'WBTTS': { n: 'Win and both score', s: [['H', 'Home'], ['A', 'Away']] },
   'COR': { n: 'Total corners', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
   'CARD': { n: 'Total cards', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
-  'OTHER': { n: 'Other (scorer, player, special)', text: 'describe the selection' }
+  'AGS': { n: 'Anytime goalscorer', text: 'player name', p: 1 },
+  'FGS': { n: 'First goalscorer', text: 'player name', p: 1 },
+  'G2': { n: 'Player 2+ goals', text: 'player name', p: 1 },
+  'PSOT': { n: 'Player shots on target', text: 'player name', line: 1, p: 1 },
+  'PSH': { n: 'Player shots', text: 'player name', line: 1, p: 1 },
+  'PBK': { n: 'Player to be carded', text: 'player name', p: 1 },
+  'PAS': { n: 'Player to assist', text: 'player name', p: 1 },
+  'OTHER': { n: 'Other (special)', text: 'describe the selection' }
 };
 const ST = { open: 'Open', won: 'Won', lost: 'Lost', void: 'Void', cashout: 'Cashed out', review: 'Check', hwon: 'Half won', hlost: 'Half lost' };
 const TYPES = { single: 'Single', double: 'Double', treble: 'Treble', acca: 'Accumulator', builder: 'Bet builder', system: 'System' };
@@ -526,7 +550,7 @@ function legLabel(l) {
   const m = MK[l.mkt] || MK.OTHER;
   let sel = l.sel;
   if (m.s) { const f = m.s.find(x => x[0] === l.sel); sel = f ? f[1] : l.sel; if (l.sel === 'H') sel = l.home || sel; if (l.sel === 'A') sel = l.away || sel; }
-  const line = m.line && l.line !== '' && l.line != null ? ' ' + (l.mkt === 'AH' && +l.line > 0 ? '+' : '') + l.line : '';
+  const line = m.line && l.line !== '' && l.line != null ? (m.p ? ' over ' : ' ') + (l.mkt === 'AH' && +l.line > 0 ? '+' : '') + l.line : '';
   return (m === MK.OTHER ? '' : m.n + ': ') + sel + line;
 }
 const personName = id => S.names[id] || (id === S.me ? 'You' : 'Friend');
@@ -751,6 +775,7 @@ function renderLegs() {
   oddsHint();
 }
 function legHint(l) {
+  if ((MK[l.mkt] || {}).p) return ['AGS', 'FGS', 'G2'].includes(l.mkt) ? 'Settles itself if the game ends 0-0, or for Bundesliga games (the only league with scorer names in the free data). Otherwise set Won or Lost on the bet.' : 'Player stats are not in the free data, so set Won or Lost on the bet after the game.';
   if (!l.home || !l.away) return '';
   const lg = l.lg || guessLg(l.home, l.away);
   const P = lg ? BB.predict(S.models, lg, l.home, l.away) : null;
@@ -902,13 +927,21 @@ function parseSlipText(text) {
     const ou = bt.match(/\b(over|under)\s*(\d{1,2}(?:\.\d{1,2})?)/);
     if (/both teams to score|btts|both to score/.test(bt)) { leg.mkt = 'BTTS'; leg.sel = /\bno\b/.test(bt) ? 'N' : 'Y'; }
     else if (/correct score/.test(bt)) { const c = bt.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/); leg.mkt = 'CS'; leg.sel = c ? c[1] + '-' + c[2] : ''; }
-    else if (ou) { leg.mkt = /corner/.test(bt) ? 'COR' : /card|booking/.test(bt) ? 'CARD' : /first half|1st half|half time|half-time/.test(bt) ? 'HTOU' : 'OU'; leg.sel = ou[1] === 'over' ? 'O' : 'U'; leg.line = +ou[2]; }
+    else if (ou && !/shots|player|on target/.test(bt)) { leg.mkt = /corner/.test(bt) ? 'COR' : /card|booking/.test(bt) ? 'CARD' : /first half|1st half|half time|half-time/.test(bt) ? 'HTOU' : 'OU'; leg.sel = ou[1] === 'over' ? 'O' : 'U'; leg.line = +ou[2]; }
     else if (/double chance/.test(bt)) { const t = teamIn(); leg.mkt = 'DC'; leg.sel = /draw/.test(bt) ? (t === 'A' ? 'X2' : '1X') : '12'; }
     else if (/draw no bet/.test(bt)) { leg.mkt = 'DNB'; leg.sel = teamIn() || 'H'; }
     else if (/handicap/.test(bt)) { const l = bt.match(/([+-]\d{1,2}(?:\.\d{1,2})?)/); leg.mkt = 'AH'; leg.sel = teamIn() || 'H'; leg.line = l ? +l[1] : 0; }
     else if (/win to nil/.test(bt)) { leg.mkt = 'WTN'; leg.sel = teamIn() || 'H'; }
     else if (/half[ -]?time result|1st half result|first half result/.test(bt)) { leg.mkt = 'HT1X2'; leg.sel = /\bdraw\b/.test(bt) ? 'D' : teamIn() || 'H'; }
-    else if (/anytime|first goalscorer|to score|goalscorer|shots|assist|to be booked|player/.test(bt)) { leg.mkt = 'OTHER'; leg.sel = (before[0] || block[0] || '').replace(/\s+[\d/.]+$/, '').slice(0, 60); }
+    else if (/anytime|first goalscorer|to score|goalscorer|shots|assist|to be booked|to be carded|shown a card|player/.test(bt)) {
+      leg.mkt = /first (goal)?scorer/.test(bt) ? 'FGS' : /2 or more|2\+ goals|score 2|brace/.test(bt) ? 'G2' : /shots on target|sot\b/.test(bt) ? 'PSOT' : /\bshots?\b/.test(bt) ? 'PSH' : /assist/.test(bt) ? 'PAS' : /booked|carded|card/.test(bt) ? 'PBK' : /anytime|goalscorer|to score/.test(bt) ? 'AGS' : 'OTHER';
+      // the player's name is the block line that isn't a market label
+      const mk = /goalscorer|scorer|to score|anytime|shots|on target|assist|booked|carded|card|player|market|bet builder|\bv\b|\bvs\b/i;
+      const nm = block.map(l => l.replace(/\s+(\d{1,3}\s*\/\s*\d{1,3}|evs|evens|\d{1,3}\.\d{2})\s*$/i, '').replace(/^\d+\+?\s*/, '').trim()).find(l => l && !mk.test(l) && !skip(l) && !/stake|return|odds|\b(mon|tue|wed|thu|fri|sat|sun)\b/i.test(l) && /[a-z]{2}/i.test(l));
+      const inl = block.map(l => l.replace(/\s*(\d+\+|over\s*\d|under\s*\d|to score|anytime|first goal|shots|to be|to assist|goalscorer).*$/i, '').trim()).find(l => l && !skip(l) && /^[a-z][a-z .'-]{2,40}$/i.test(l) && !mk.test(l));
+      leg.sel = (leg.mkt === 'OTHER' ? (before[0] || block[0] || '') : (nm || inl || '')).replace(/\s+[\d/.]+$/, '').slice(0, 60);
+      if (leg.mkt === 'PSOT' || leg.mkt === 'PSH') { const n = bt.match(/(\d{1,2})\+\s*shots/) ; const ov = bt.match(/over\s*(\d{1,2}\.5)\s*shots/); leg.line = ov ? +ov[1] : n ? +n[1] - 0.5 : 0.5; }
+    }
     else { leg.mkt = '1X2'; leg.sel = /\bdraw\b/.test(bt) ? 'D' : teamIn() || 'H'; }
     const noLines = t => t.replace(/\d{1,2}:\d\d/g, ' ').replace(/\b(over|under|o|u)\s*\d{1,2}\.\d{1,2}/gi, ' ').replace(/[+-]\d{1,2}(\.\d{1,2})?\b/g, ' ');
     const od = oddsIn(noLines(h.line)).concat(oddsIn(noLines(block.join(' '))));
@@ -1171,10 +1204,14 @@ async function loadFeeds(force) {
   let ok = 0;
   await Promise.all(LEAGUES.map(async ([code, , folder]) => {
     try {
-      const [rt, ft] = await Promise.all([getText(`data/${folder}/results_${SEASON}.csv`), getText(`data/${folder}/fixtures_${SEASON}.csv`).catch(() => '')]);
+      const [rt, ft, gt] = await Promise.all([getText(`data/${folder}/results_${SEASON}.csv`), getText(`data/${folder}/fixtures_${SEASON}.csv`).catch(() => ''), getText(`data/${folder}/goals_${SEASON}.csv`).catch(() => '')]);
+      // goalscorers, where the source names them (currently Bundesliga only)
+      const gs = {};
+      for (const g of parseCSV(gt)) { if (!g.scorer) continue; const k = g.date + '|' + g.home + '|' + g.away; (gs[k] = gs[k] || []).push([+g.minute || 0, g.scorer]); }
       for (const r of parseCSV(rt)) {
         if (r.ft_home === '' || r.ft_away === '' || !r.date) continue;
-        results.push({ lg: code, date: r.date, h: r.home, a: r.away, fh: +r.ft_home, fa: +r.ft_away, hh: nn(r.ht_home), ha: nn(r.ht_away), hc: nn(r.home_corners), ac: nn(r.away_corners), hy: nn(r.home_yellow), ay: nn(r.away_yellow), hr: nn(r.home_red), ar: nn(r.away_red) });
+        const sc = gs[r.date + '|' + r.home + '|' + r.away];
+        results.push({ gs: sc && sc.length === +r.ft_home + +r.ft_away ? sc.sort((x, y) => x[0] - y[0]) : null, lg: code, date: r.date, h: r.home, a: r.away, fh: +r.ft_home, fa: +r.ft_away, hh: nn(r.ht_home), ha: nn(r.ht_away), hc: nn(r.home_corners), ac: nn(r.away_corners), hy: nn(r.home_yellow), ay: nn(r.away_yellow), hr: nn(r.home_red), ar: nn(r.away_red) });
       }
       for (const f of parseCSV(ft)) {
         const [d, t] = toUK(f.date, f.time);
