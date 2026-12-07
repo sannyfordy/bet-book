@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bet Book</title>
+<meta name="description" content="A shared football betting tracker for two friends. Log bets by hand or by dropping in a bet slip screenshot, have them settled automatically from final scores, and track profit and loss, ROI and strike rate by bookie, market, league and bet type. Includes a seven-day fixture look-ahead with model probabilities, fair odds and leans, plus bankroll and loss-limit tracking. Looks like a pitch-green ledger with scoreboard numbers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working money tool, plain and exact, like a bookmaker's ledger read at a glance.
+   IDEA: the betting slip and the stadium scoreboard: big condensed numbers, ruled rows, stamped results.
+   PICTURE: the running P&L line on a pitch-green board at the top; below it the live list of bets.
+   COLOUR and TYPE: pitch green field, chalk white ground, lime highlighter accent; win green, loss red. Barlow Condensed figures + Inter text.
+   LAYOUT: green scoreboard band (figures left, chart right), tab row, then one working column per view. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f1,#0a110e);--card:light-dark(#fff,#111b17);--ink:light-dark(#0e1a14,#e6eee9);--mute:light-dark(#56645d,#93a39a);--line:light-dark(#dde4de,#22312a);--soft:light-dark(#eef2ee,#16231d);--pitch:light-dark(#0f3d2e,#0c2c21);--pitch2:light-dark(#165340,#123b2d);--hi:#c8f03c;--hiInk:#132006;--win:light-dark(#0b8146,#43d184);--loss:light-dark(#c9342b,#ff6d61);--open:light-dark(#8a6a00,#e8c552);--p1:light-dark(#1d64d8,#6ea4ff);--p2:light-dark(#d4570b,#ff9a55)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;letter-spacing:.01em}
+h1{font-size:44px;line-height:1.05;margin:0}h2{font-size:30px;line-height:1.1;margin:0 0 12px}h3{font-size:22px;margin:0 0 8px}
+.band{padding:clamp(20px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.board{background:var(--pitch);color:#eef6f0;background-image:repeating-linear-gradient(90deg,transparent 0 80px,rgba(255,255,255,.025) 80px 160px)}
+.board .mute{color:#a9c4b5}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;align-items:stretch}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;margin-top:18px}
+.kpi b{display:block;font:700 clamp(34px,5vw,52px)/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.kpi.big{grid-column:1/-1}.kpi.big b{font-size:clamp(56px,9vw,92px)}
+.kpi span{font-size:13px;color:#a9c4b5}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{border:1px solid rgba(255,255,255,.28);background:transparent;color:inherit;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;cursor:pointer;min-height:40px}
+.chip[aria-pressed=true]{background:var(--hi);color:var(--hiInk);border-color:var(--hi)}
+.lchip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 12px;font:600 13px Inter,sans-serif;cursor:pointer;min-height:38px}
+.lchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fig{position:relative;min-height:300px;background:var(--pitch2);border-radius:14px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-top:8px;color:#cfe0d6}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto;padding:0 max(4vw,16px)}
+nav.tabs a{flex:none;padding:14px 16px;color:var(--mute);text-decoration:none;font:600 16px Inter,sans-serif;border-bottom:3px solid transparent}
+nav.tabs a[aria-current=page]{color:var(--ink);border-color:var(--hi)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+button,.btn{font:600 15px Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer}
+button.primary{background:var(--hi);color:var(--hiInk);border-color:var(--hi)}
+button.ghost{background:transparent}
+button.danger{color:var(--loss)}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+input,select,textarea{font:16px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:44px;width:100%}
+label{display:block;font-size:13px;color:var(--mute);font-weight:600}
+label>input,label>select,label>textarea{margin-top:4px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);font-weight:500}.check input{width:22px;min-height:22px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;cursor:pointer;background:var(--soft)}
+.drop.over{border-color:var(--hi);background:color-mix(in srgb,var(--hi) 14%,var(--soft))}
+.drop img{max-height:220px;max-width:100%;border-radius:8px;display:block;margin:10px auto 0}
+.leg{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:8px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
+.leg .hint{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.bet{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.bet header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 16px}
+.stamp{font:700 15px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;border:2px solid currentColor;border-radius:6px;padding:2px 8px;transform:rotate(-3deg);white-space:nowrap}
+.s-won,.s-hwon{color:var(--win)}.s-lost,.s-hlost{color:var(--loss)}.s-open,.s-review{color:var(--open)}.s-void,.s-cashout{color:var(--mute)}
+.bet .amt{text-align:right;white-space:nowrap}.bet .amt b{font:700 26px/1 "Barlow Condensed",sans-serif;display:block}
+.legs{list-style:none;margin:0;padding:0 16px 8px}
+.legs li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px dashed var(--line);font-size:15px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--open)}.dot.won,.dot.hwon{background:var(--win)}.dot.lost,.dot.hlost{background:var(--loss)}.dot.void{background:var(--mute)}
+.bet footer{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px 14px;align-items:center}
+.bet footer button{min-height:38px;padding:6px 12px;font-size:14px}
+.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.day{margin:26px 0 8px;font:700 22px "Barlow Condensed",sans-serif}
+.fx{border-top:1px solid var(--line)}
+.fx summary{display:grid;grid-template-columns:56px minmax(0,1.6fr) minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:center;padding:12px 4px;cursor:pointer;list-style:none}
+.fx summary::-webkit-details-marker{display:none}
+.teams b{display:block;font-weight:600}.teams .lg{font-size:12px;color:var(--mute)}
+.form{display:inline-flex;gap:2px;margin-left:6px;vertical-align:middle}.form i{width:14px;height:14px;border-radius:3px;font:700 9px/14px Inter;text-align:center;color:#fff;font-style:normal}
+.form .W{background:var(--win)}.form .D{background:#8a948f}.form .L{background:var(--loss)}
+.bar{display:flex;height:26px;border-radius:6px;overflow:hidden;font:600 12px/26px Inter,sans-serif;color:#fff}
+.bar span{text-align:center;white-space:nowrap;overflow:hidden}
+.bar .h{background:var(--p1)}.bar .d{background:#7d8883}.bar .a{background:var(--p2)}
+.lean{font-size:13px;font-weight:600;background:var(--soft);border-radius:8px;padding:6px 8px;line-height:1.3}
+.lean b{display:block;font:700 17px "Barlow Condensed",sans-serif}
+.fxd{padding:6px 4px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pos{color:var(--win)}.neg{color:var(--loss)}
+.scroll{overflow-x:auto}
+.mbars{display:grid;gap:6px}
+.mb{display:grid;grid-template-columns:70px minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:14px}
+.mb .track{position:relative;height:18px;background:var(--soft);border-radius:4px}
+.mb .track i{position:absolute;top:0;bottom:0;border-radius:4px}
+.meter{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}.meter i{display:block;height:100%;background:var(--win)}
+.meter.warn i{background:var(--open)}.meter.over i{background:var(--loss)}
+.insights{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.insights li{background:var(--soft);border-radius:10px;padding:12px 14px}
+.banner{background:color-mix(in srgb,var(--loss) 14%,var(--card));border:1px solid var(--loss);border-radius:12px;padding:12px 16px;margin-bottom:16px}
+.note{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:14px}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:14px}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+[hidden]{display:none!important}
+.linkbtn{background:none;border:0;padding:0;min-height:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
+.login{min-height:100vh;display:grid;place-items:center;background:var(--pitch);padding:24px}
+.login .card{width:min(100%,400px)}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.fx summary{grid-template-columns:48px minmax(0,1fr);}.fx summary .bar,.fx summary .lean{grid-column:2}}
+@media(max-width:720px){.leg{grid-template-columns:repeat(2,minmax(0,1fr))}.leg .m{grid-column:1/-1}.leg .x{grid-column:2;justify-self:end}}
+@media(max-width:600px){h1{font-size:36px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.bet header{grid-template-columns:minmax(0,1fr) auto}.bet header .stampc{grid-column:1/-1}.mb{grid-template-columns:56px minmax(0,1fr) 74px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="login" id="login" hidden>
+  <div class="card">
+    <h1 style="color:var(--ink)">Bet Book</h1>
+    <p class="mute">Sign in to see and log bets.</p>
+    <form id="loginForm" style="display:grid;gap:12px">
+      <label>Email<input id="lemail" type="email" autocomplete="email" required></label>
+      <label>Password<input id="lpass" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+      <button class="ghost" type="button" id="resetPw">Forgot password</button>
+    </form>
+    <p class="small" id="loginMsg"></p>
+  </div>
+</section>
+<div class="card" id="newPw" hidden style="max-width:400px;margin:16px auto"><form id="newPwForm" style="display:grid;gap:10px"><label>New password<input id="newPwIn" type="password" autocomplete="new-password"></label><button class="primary">Set password</button><p class="small" id="newPwMsg"></p></form></div>
+<div id="app" hidden>
+<section class="board band">
+  <div class="wrap top">
+    <div>
+      <h1>Bet Book</h1>
+      <div class="mute small" id="sub">Shared football betting ledger</div>
+      <div class="small" id="acct" style="margin-top:6px;color:#cfe0d6"></div>
+      <div class="chips" id="who" aria-label="Whose bets"></div>
+      <div class="kpis" id="kpis">
+        <div class="kpi big"><b>£0.00</b><span>Profit and loss</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="fig" id="pnlfig"><svg id="pnl" role="img" aria-label="Cumulative profit and loss over time"></svg></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </div>
+</section>
+<nav class="tabs"><div class="wrap">
+  <a href="#bets" data-v="bets">Bets</a><a href="#fixtures" data-v="fixtures">Next 7 days</a><a href="#stats" data-v="stats">Stats and trends</a><a href="#bankroll" data-v="bankroll">Bankroll and limits</a>
+</div></nav>
+<main class="band"><div class="wrap">
+  <div id="status" class="note" hidden></div>
+  <div id="warn"></div>
+
+  <section id="v-bets" data-view>
+    <div class="row" style="justify-content:space-between;margin-bottom:14px"><h2 style="margin:0">Bets</h2><button class="primary" id="newBet">Add a bet</button></div>
+    <div class="card" id="formCard" hidden style="margin-bottom:22px">
+      <h3 id="formTitle">New bet</h3>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add a bet slip screenshot">
+        <b>Drop, paste or tap to add a bet slip screenshot</b>
+        <div class="small mute">Your phone reads the slip and fills in the form below. Check it, then save.</div>
+        <div id="dropMsg" class="small" style="margin-top:6px"></div>
+        <img id="slipPrev" alt="Bet slip" hidden>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <form id="betForm" style="margin-top:16px">
+        <div class="fgrid">
+          <label>Bookie<input id="f-bookie" list="bookies" required autocomplete="off"></label>
+          <label>Date placed<input id="f-placed" type="date" required></label>
+          <label>Bet type<select id="f-type"><option value="single">Single</option><option value="double">Double</option><option value="treble">Treble</option><option value="acca">Accumulator</option><option value="builder">Bet builder</option><option value="system">System (Yankee etc.)</option></select></label>
+          <label>Stake (£)<input id="f-stake" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+          <label>Total odds (decimal)<input id="f-odds" type="number" step="0.01" min="1" inputmode="decimal"></label>
+        </div>
+        <div class="row" style="margin-top:12px;gap:18px">
+          <label class="check"><input type="checkbox" id="f-free"> Free bet (stake not returned)</label>
+          <label class="check"><input type="checkbox" id="f-boost"> Price boost</label>
+          <span class="small mute" id="oddsHint"></span>
+        </div>
+        <h3 style="margin-top:18px">Selections</h3>
+        <div id="legs"></div>
+        <button type="button" class="ghost" id="addLeg">Add a selection</button>
+        <label style="margin-top:14px">Notes<textarea id="f-notes" rows="2"></textarea></label>
+        <div class="row" style="margin-top:16px"><button class="primary" type="submit" id="saveBet">Save bet</button><button type="button" class="ghost" id="cancelBet">Cancel</button><span id="formMsg" class="small"></span></div>
+      </form>
+      <datalist id="bookies"></datalist><datalist id="matches"></datalist>
+    </div>
+    <div class="row" style="margin-bottom:14px" id="betFilters">
+      <select id="fStatus" style="width:auto"><option value="all">All bets</option><option value="open">Open</option><option value="settled">Settled</option><option value="won">Won</option><option value="lost">Lost</option></select>
+      <input id="fQ" placeholder="Search team, bookie or market" style="flex:1;min-width:200px">
+    </div>
+    <div id="betList" style="display:grid;gap:12px"></div>
+  </section>
+
+  <section id="v-fixtures" data-view hidden>
+    <h2>Next 7 days</h2>
+    <p class="mute" style="max-width:70ch;margin-top:0">Probabilities come from a goals model built on this season's results, weighted toward recent games. A lean is the outcome the model rates most above a typical price. Fair odds are 1 ÷ probability: a bookie price above it is value by the model's reckoning. It's a guide, not a tip.</p>
+    <div class="row" id="lgChips" style="margin-bottom:6px"></div>
+    <div class="card" style="margin:16px 0"><h3>Strongest leans this week</h3><div class="scroll"><table class="stack" id="topLeans"></table></div></div>
+    <div id="fxList"></div>
+    <p class="small mute" id="feedInfo"></p>
+  </section>
+
+  <section id="v-stats" data-view hidden>
+    <h2>Stats and trends</h2>
+    <ul class="insights" id="insights"></ul>
+    <div class="grid2" style="margin-top:18px">
+      <div class="card"><h3>Month by month</h3><div class="mbars" id="months"></div></div>
+      <div class="card"><h3>Are you beating the odds?</h3><div id="beat"></div></div>
+    </div>
+    <div id="tables" style="display:grid;gap:16px;margin-top:16px"></div>
+  </section>
+
+  <section id="v-bankroll" data-view hidden>
+    <h2>Bankroll and limits</h2>
+    <div class="grid2" id="people"></div>
+    <div class="note" style="margin-top:18px">If betting stops being fun, free confidential help is available from GamCare on 0808 8020 133 (<a href="https://www.gamcare.org.uk">gamcare.org.uk</a>), and from <a href="https://www.begambleaware.org">BeGambleAware</a>. You can block gambling sites with GamStop (<a href="https://www.gamstop.co.uk">gamstop.co.uk</a>).</div>
+  </section>
+</div></main>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>
+const BB = (() => {
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parseYMD = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const addDays = (s, n) => { const d = parseYMD(s); d.setDate(d.getDate() + n); return ymd(d); };
+  const dayDiff = (a, b) => Math.round((parseYMD(b) - parseYMD(a)) / 864e5);
+  const today = () => ymd(new Date());
+  const num = v => (v === '' || v == null ? null : (Number.isFinite(+v) ? +v : null));
+
+  function parseRes(doc) {
+    return (doc.rows || []).map(s => {
+      const f = String(s).split('|'); if (f.length < 5) return null;
+      const n = i => num(f[i]);
+      const r = { lg: doc.l, date: f[0], h: f[1], a: f[2], fh: n(3), fa: n(4), hh: n(5), ha: n(6), hc: n(7), ac: n(8), hy: n(9), ay: n(10), hr: n(11), ar: n(12) };
+      return r.fh != null && r.fa != null ? r : null;
+    }).filter(Boolean);
+  }
+  function parseFix(doc) {
+    return (doc.rows || []).map(s => { const f = String(s).split('|'); return f.length >= 4 ? { lg: doc.l, date: f[0], time: f[1], h: f[2], a: f[3] } : null; }).filter(Boolean);
+  }
+
+  const ALIAS = {
+    'spurs': 'tottenham', 'tottenham hotspur': 'tottenham', 'man utd': 'manchester united', 'man united': 'manchester united', 'man u': 'manchester united',
+    'man city': 'manchester city', 'wolves': 'wolverhampton', 'wolverhampton wanderers': 'wolverhampton', 'nottm forest': 'nottingham forest', 'notts forest': 'nottingham forest',
+    'newcastle utd': 'newcastle', 'newcastle united': 'newcastle', 'west ham united': 'west ham', 'brighton and hove albion': 'brighton', 'brighton hove albion': 'brighton',
+    'sheff utd': 'sheffield united', 'sheffield utd': 'sheffield united', 'sheff wed': 'sheffield wednesday', 'sheffield weds': 'sheffield wednesday', 'qpr': 'queens park rangers',
+    'leeds united': 'leeds', 'leicester city': 'leicester', 'ipswich town': 'ipswich', 'hull city': 'hull', 'coventry city': 'coventry', 'norwich city': 'norwich',
+    'cardiff city': 'cardiff', 'swansea city': 'swansea', 'stoke city': 'stoke', 'bournemouth': 'bournemouth', 'luton town': 'luton', 'derby county': 'derby',
+    'west brom': 'west bromwich albion', 'wba': 'west bromwich albion', 'birmingham city': 'birmingham', 'bristol c': 'bristol city', 'preston north end': 'preston', 'pne': 'preston',
+    'blackburn rovers': 'blackburn', 'plymouth argyle': 'plymouth', 'oxford united': 'oxford', 'oxford utd': 'oxford', 'huddersfield town': 'huddersfield', 'wigan athletic': 'wigan',
+    'psg': 'paris saint germain', 'paris sg': 'paris saint germain', 'paris st germain': 'paris saint germain', 'paris st g': 'paris saint germain',
+    'inter milan': 'inter', 'internazionale': 'inter', 'milan': 'milan', 'roma': 'roma', 'lazio': 'lazio', 'napoli': 'napoli', 'juve': 'juventus',
+    'bayern munich': 'bayern munchen', 'bayern': 'bayern munchen', 'atletico madrid': 'atletico', 'atl madrid': 'atletico', 'ath madrid': 'atletico', 'atletico de madrid': 'atletico',
+    'ath bilbao': 'athletic bilbao', 'athletic': 'athletic bilbao', 'betis': 'real betis', 'sociedad': 'real sociedad', 'celta': 'celta vigo', 'espanol': 'espanyol',
+    'leverkusen': 'bayer leverkusen', 'bayer 04 leverkusen': 'bayer leverkusen', 'dortmund': 'borussia dortmund', 'bvb': 'borussia dortmund',
+    'm gladbach': 'monchengladbach', 'borussia monchengladbach': 'monchengladbach', 'b monchengladbach': 'monchengladbach', 'gladbach': 'monchengladbach',
+    'ein frankfurt': 'frankfurt', 'eintracht frankfurt': 'frankfurt', 'rb leipzig': 'leipzig', 'rasenballsport leipzig': 'leipzig',
+    'celtic glasgow': 'celtic', 'rangers glasgow': 'rangers', 'hearts': 'heart of midlothian', 'hibs': 'hibernian',
+    'psv eindhoven': 'psv', 'ajax amsterdam': 'ajax', 'feyenoord rotterdam': 'feyenoord', 'sporting cp': 'sporting', 'sporting lisbon': 'sporting'
+  };
+  const STRIP = new Set(['fc', 'afc', 'cf', 'sc', 'the', 'club', 'ac', 'as', 'ss', 'ssc', 'us', 'sv', 'fk', 'sk', 'cd', 'ud', 'rc', 'rcd', 'sd', 'ca', 'vfb', 'vfl', 'tsg', 'osc', 'ogc', 'losc', '1']);
+  function canon(s) {
+    let x = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    if (ALIAS[x]) return ALIAS[x];
+    x = x.split(' ').filter(t => !STRIP.has(t)).join(' ');
+    return ALIAS[x] || x;
+  }
+  function sim(a, b) {
+    const x = canon(a), y = canon(b);
+    if (!x || !y) return 0;
+    if (x === y) return 1;
+    if ((x.length >= 4 && (' ' + y + ' ').includes(' ' + x + ' ')) || (y.length >= 4 && (' ' + x + ' ').includes(' ' + y + ' '))) return 0.85;
+    const A = new Set(x.split(' ')), B = new Set(y.split(' '));
+    let i = 0; A.forEach(t => { if (B.has(t)) i++; });
+    return i / (A.size + B.size - i);
+  }
+
+  function findResult(leg, results) {
+    let best = null, bs = 0;
+    for (const r of results) {
+      if (leg.lg && r.lg !== leg.lg && leg.lg !== '') { /* allow cross-league match below at lower score */ }
+      if (leg.date) { if (Math.abs(dayDiff(leg.date, r.date)) > 2) continue; }
+      const sh = sim(leg.home, r.h), sa = sim(leg.away, r.a);
+      if (sh < 0.6 || sa < 0.6) continue;
+      const s = sh + sa + (leg.lg && r.lg === leg.lg ? 0.1 : 0) - (leg.date ? Math.abs(dayDiff(leg.date, r.date)) * 0.05 : 0);
+      if (s > bs) { bs = s; best = r; }
+    }
+    return best;
+  }
+
+  function ou(total, line, sel) {
+    if (total == null || !Number.isFinite(line)) return null;
+    const one = l => total > l ? (sel === 'O' ? 'W' : 'L') : total < l ? (sel === 'O' ? 'L' : 'W') : 'V';
+    const q = Math.round(line * 4) % 2 !== 0;
+    return q ? [one(line - 0.25), one(line + 0.25)] : [one(line)];
+  }
+  function ah(diff, line) {
+    if (!Number.isFinite(line)) line = 0;
+    const one = l => diff + l > 0 ? 'W' : diff + l < 0 ? 'L' : 'V';
+    const q = Math.round(line * 4) % 2 !== 0;
+    return q ? [one(line - 0.25), one(line + 0.25)] : [one(line)];
+  }
+  const r3 = (h, a) => h > a ? 'H' : h < a ? 'A' : 'D';
+
+  function legParts(L, r) {
+    const fh = r.fh, fa = r.fa, line = parseFloat(L.line), sel = String(L.sel || '').toUpperCase();
+    const res = r3(fh, fa);
+    const b = v => [v ? 'W' : 'L'];
+    switch (L.mkt) {
+      case '1X2': return ['H', 'D', 'A'].includes(sel) ? b(res === sel) : null;
+      case 'DC': { const m = { H: '1', D: 'X', A: '2' }[res]; return /^(1X|X2|12)$/.test(sel) ? b(sel.includes(m)) : null; }
+      case 'DNB': if (!['H', 'A'].includes(sel)) return null; return res === 'D' ? ['V'] : b(res === sel);
+      case 'OU': return ou(fh + fa, line, sel);
+      case 'HOU': return ou(fh, line, sel);
+      case 'AOU': return ou(fa, line, sel);
+      case 'HTOU': return r.hh == null ? null : ou(r.hh + r.ha, line, sel);
+      case 'BTTS': return ['Y', 'N'].includes(sel) ? b((fh > 0 && fa > 0) === (sel === 'Y')) : null;
+      case 'CS': { const m = sel.match(/(\d+)\D+(\d+)/); return m ? b(+m[1] === fh && +m[2] === fa) : null; }
+      case 'HT1X2': return r.hh == null ? null : b(r3(r.hh, r.ha) === sel);
+      case 'AH': if (!['H', 'A'].includes(sel)) return null; return ah(sel === 'H' ? fh - fa : fa - fh, line);
+      case 'COR': return r.hc == null ? null : ou(r.hc + r.ac, line, sel);
+      case 'CARD': return r.hy == null ? null : ou(r.hy + r.ay + (r.hr || 0) + (r.ar || 0), line, sel);
+      case 'WTN': if (sel === 'H') return b(fh > fa && fa === 0); if (sel === 'A') return b(fa > fh && fh === 0); return null;
+      case 'WBTTS': if (sel === 'H') return b(fh > fa && fa > 0); if (sel === 'A') return b(fa > fh && fh > 0); return null;
+      default: return null;
+    }
+  }
+  function partsLabel(p) {
+    if (!p) return null;
+    const s = p.slice().sort().join('');
+    return { W: 'won', L: 'lost', V: 'void', WW: 'won', LL: 'lost', VV: 'void', VW: 'hwon', LV: 'hlost' }[s] || null;
+  }
+  function legMult(L) {
+    const o = +L.odds || null;
+    switch (L.st) {
+      case 'won': return o; case 'lost': return 0; case 'void': return 1;
+      case 'hwon': return o ? (o + 1) / 2 : null; case 'hlost': return 0.5; default: return null;
+    }
+  }
+  function betOutcome(b) {
+    const legs = b.legs || [];
+    if (!legs.length) return { status: 'open', ret: 0 };
+    if (legs.some(l => l.st === 'lost')) return { status: 'lost', ret: 0 };
+    if (legs.some(l => !l.st || l.st === 'open')) return { status: 'open', ret: 0 };
+    if (legs.every(l => l.st === 'void')) return { status: 'void', ret: +b.stake || 0 };
+    let f = 1;
+    for (const l of legs) {
+      if (l.st === 'won') continue;
+      const m = legMult(l), o = +l.odds;
+      if (m == null || !o) return { status: 'review', ret: 0 };
+      f *= m / o;
+    }
+    const odds = +b.odds || legs.reduce((p, l) => p * (+l.odds || 1), 1);
+    return { status: 'won', ret: Math.round((+b.stake || 0) * odds * f * 100) / 100 };
+  }
+  function pl(b) {
+    const s = +b.stake || 0, r = +b.ret || 0;
+    if (b.free) { if (b.status === 'won') return r - s; if (b.status === 'cashout') return r; return 0; }
+    if (['won', 'lost', 'void', 'cashout'].includes(b.status)) return r - s;
+    return 0;
+  }
+  const staked = b => (b.free ? 0 : +b.stake || 0);
+  const settled = b => ['won', 'lost', 'void', 'cashout'].includes(b.status);
+
+  // ---------- model ----------
+  const fact = [1]; for (let i = 1; i < 15; i++) fact[i] = fact[i - 1] * i;
+  const pois = (k, l) => Math.exp(-l) * Math.pow(l, k) / fact[k];
+  function buildModels(results, ref) {
+    ref = ref || today();
+    const byLg = {};
+    for (const r of results) (byLg[r.lg] = byLg[r.lg] || []).push(r);
+    const models = {};
+    for (const lg in byLg) {
+      const rows = byLg[lg];
+      let W = 0, sh = 0, sa = 0;
+      const T = {};
+      const t = n => (T[canon(n)] = T[canon(n)] || { name: n, gfH: 0, gaH: 0, nH: 0, gfA: 0, gaA: 0, nA: 0, games: 0, cf: 0, ca: 0, cn: 0, yf: 0, ya: 0, yn: 0 });
+      for (const r of rows) {
+        const age = Math.max(0, dayDiff(r.date, ref)), w = Math.pow(0.5, age / 90);
+        W += w; sh += w * r.fh; sa += w * r.fa;
+        const H = t(r.h), A = t(r.a);
+        H.gfH += w * r.fh; H.gaH += w * r.fa; H.nH += w; H.games++;
+        A.gfA += w * r.fa; A.gaA += w * r.fh; A.nA += w; A.games++;
+        if (r.hc != null && r.ac != null) { H.cf += r.hc; H.ca += r.ac; H.cn++; A.cf += r.ac; A.ca += r.hc; A.cn++; }
+        if (r.hy != null && r.ay != null) { H.yf += r.hy; H.ya += r.ay; H.yn++; A.yf += r.ay; A.ya += r.hy; A.yn++; }
+      }
+      const muH = W ? Math.max(0.6, sh / W) : 1.45, muA = W ? Math.max(0.5, sa / W) : 1.2, K = ['UCL', 'UEL', 'FAC'].includes(lg) ? 9 : 4;
+      for (const k in T) {
+        const x = T[k];
+        x.att = (x.gfH / muH + x.gfA / muA + K) / (x.nH + x.nA + K);
+        x.def = (x.gaH / muA + x.gaA / muH + K) / (x.nH + x.nA + K);
+      }
+      models[lg] = { muH, muA, teams: T, n: rows.length };
+    }
+    return models;
+  }
+  function findTeam(m, name) {
+    if (!m) return null;
+    const c = canon(name);
+    if (m.teams[c]) return m.teams[c];
+    let best = null, bs = 0.6;
+    for (const k in m.teams) { const s = sim(name, m.teams[k].name); if (s > bs) { bs = s; best = m.teams[k]; } }
+    return best;
+  }
+  function predict(models, lg, home, away) {
+    const m = models[lg]; if (!m) return null;
+    const H = findTeam(m, home), A = findTeam(m, away);
+    const lh = m.muH * (H ? H.att : 1) * (A ? A.def : 1);
+    const la = m.muA * (A ? A.att : 1) * (H ? H.def : 1);
+    const N = 9, rho = -0.06, M = [];
+    let tot = 0;
+    for (let i = 0; i <= N; i++) {
+      M[i] = [];
+      for (let j = 0; j <= N; j++) {
+        let p = pois(i, lh) * pois(j, la);
+        if (i === 0 && j === 0) p *= 1 - lh * la * rho; else if (i === 0 && j === 1) p *= 1 + lh * rho;
+        else if (i === 1 && j === 0) p *= 1 + la * rho; else if (i === 1 && j === 1) p *= 1 - rho;
+        M[i][j] = p; tot += p;
+      }
+    }
+    const P = { lh, la, M, ph: 0, pd: 0, pa: 0, o15: 0, o25: 0, o35: 0, btts: 0, scores: [] };
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const p = M[i][j] / tot; M[i][j] = p;
+      if (i > j) P.ph += p; else if (i < j) P.pa += p; else P.pd += p;
+      if (i + j > 1.5) P.o15 += p; if (i + j > 2.5) P.o25 += p; if (i + j > 3.5) P.o35 += p;
+      if (i > 0 && j > 0) P.btts += p;
+      P.scores.push([i + '-' + j, p]);
+    }
+    P.scores.sort((x, y) => y[1] - x[1]); P.scores = P.scores.slice(0, 4);
+    P.nH = H ? H.games : 0; P.nA = A ? A.games : 0;
+    P.H = H; P.A = A;
+    if (H && A && H.cn >= 4 && A.cn >= 4) P.corners = (H.cf / H.cn + A.ca / A.cn) / 2 + (A.cf / A.cn + H.ca / H.cn) / 2;
+    if (H && A && H.yn >= 4 && A.yn >= 4) P.cards = (H.yf / H.yn + A.ya / A.yn) / 2 + (A.yf / A.yn + H.ya / H.yn) / 2;
+    return P;
+  }
+  // probability that a leg wins (pushes count as not winning) given a prediction
+  function legProb(P, L) {
+    if (!P) return null;
+    const sel = String(L.sel || '').toUpperCase(), line = parseFloat(L.line), M = P.M;
+    let p = 0;
+    const each = f => { for (let i = 0; i < M.length; i++) for (let j = 0; j < M.length; j++) if (f(i, j)) p += M[i][j]; return p; };
+    switch (L.mkt) {
+      case '1X2': return sel === 'H' ? P.ph : sel === 'D' ? P.pd : sel === 'A' ? P.pa : null;
+      case 'DC': return sel === '1X' ? P.ph + P.pd : sel === 'X2' ? P.pd + P.pa : sel === '12' ? P.ph + P.pa : null;
+      case 'DNB': return sel === 'H' ? P.ph / (P.ph + P.pa) : sel === 'A' ? P.pa / (P.ph + P.pa) : null;
+      case 'OU': case 'HOU': case 'AOU': {
+        if (!Number.isFinite(line) || !/^[OU]$/.test(sel)) return null;
+        const g = L.mkt === 'OU' ? (i, j) => i + j : L.mkt === 'HOU' ? i => i : (i, j) => j;
+        return each((i, j) => sel === 'O' ? g(i, j) > line : g(i, j) < line);
+      }
+      case 'BTTS': return sel === 'Y' ? P.btts : sel === 'N' ? 1 - P.btts : null;
+      case 'CS': { const m = sel.match(/(\d+)\D+(\d+)/); return m && M[+m[1]] ? M[+m[1]][+m[2]] || 0 : null; }
+      case 'AH': { if (!['H', 'A'].includes(sel)) return null; const l = Number.isFinite(line) ? line : 0; return each((i, j) => (sel === 'H' ? i - j : j - i) + l > 0); }
+      case 'WTN': return sel === 'H' ? each((i, j) => i > j && j === 0) : sel === 'A' ? each((i, j) => j > i && i === 0) : null;
+      case 'WBTTS': return sel === 'H' ? each((i, j) => i > j && j > 0) : sel === 'A' ? each((i, j) => j > i && i > 0) : null;
+      default: return null;
+    }
+  }
+  function leans(P) {
+    if (!P) return [];
+    const c = [
+      ['1X2', 'H', null, 'Home win', P.ph], ['1X2', 'A', null, 'Away win', P.pa],
+      ['OU', 'O', 2.5, 'Over 2.5 goals', P.o25], ['OU', 'U', 2.5, 'Under 2.5 goals', 1 - P.o25],
+      ['BTTS', 'Y', null, 'Both teams score', P.btts], ['BTTS', 'N', null, 'Not both to score', 1 - P.btts],
+      ['DC', '1X', null, 'Home or draw', P.ph + P.pd], ['DC', 'X2', null, 'Away or draw', P.pa + P.pd],
+      ['OU', 'O', 1.5, 'Over 1.5 goals', P.o15]
+    ];
+    // rank by how far the probability sits above a "typical" price for that market
+    const base = { 'Home win': 0.45, 'Away win': 0.30, 'Over 2.5 goals': 0.52, 'Under 2.5 goals': 0.48, 'Both teams score': 0.52, 'Not both to score': 0.48, 'Home or draw': 0.72, 'Away or draw': 0.55, 'Over 1.5 goals': 0.76 };
+    return c.map(([mkt, sel, line, label, p]) => ({ mkt, sel, line, label, p, score: p - base[label] }))
+      .filter(x => x.p >= 0.55).sort((a, b) => b.score - a.score);
+  }
+  function form(results, team, before, n) {
+    n = n || 5;
+    const out = [];
+    const rs = results.filter(r => r.date < before && (sim(r.h, team) >= 0.85 || sim(r.a, team) >= 0.85)).sort((a, b) => a.date < b.date ? 1 : -1);
+    for (const r of rs.slice(0, n)) {
+      const home = sim(r.h, team) >= sim(r.a, team);
+      const gf = home ? r.fh : r.fa, ga = home ? r.fa : r.fh;
+      out.push({ r: gf > ga ? 'W' : gf < ga ? 'L' : 'D', s: gf + '-' + ga, opp: home ? r.a : r.h, home, date: r.date });
+    }
+    return out;
+  }
+
+  return { ymd, parseYMD, addDays, dayDiff, today, parseRes, parseFix, canon, sim, findResult, legParts, partsLabel, legMult, betOutcome, pl, staked, settled, buildModels, predict, legProb, leans, form, findTeam };
+})();
+if (typeof module !== 'undefined') module.exports = BB;
+
+</script>
+<script>
+{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n, sign) => (n < 0 ? '−' : (sign && n > 0 ? '+' : '')) + '£' + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (n, d = 0) => (Number.isFinite(n) ? (n * 100).toFixed(d) + '%' : '–');
+const cls = n => n > 0.004 ? 'pos' : n < -0.004 ? 'neg' : '';
+const fair = p => p > 0 ? (1 / p).toFixed(2) : '–';
+const MK = {
+  '1X2': { n: 'Match result', s: [['H', 'Home'], ['D', 'Draw'], ['A', 'Away']] },
+  'DC': { n: 'Double chance', s: [['1X', 'Home or draw'], ['X2', 'Draw or away'], ['12', 'Home or away']] },
+  'DNB': { n: 'Draw no bet', s: [['H', 'Home'], ['A', 'Away']] },
+  'OU': { n: 'Total goals', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
+  'BTTS': { n: 'Both teams to score', s: [['Y', 'Yes'], ['N', 'No']] },
+  'CS': { n: 'Correct score', text: 'e.g. 2-1' },
+  'HT1X2': { n: 'Half-time result', s: [['H', 'Home'], ['D', 'Draw'], ['A', 'Away']] },
+  'HTOU': { n: 'First-half goals', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
+  'HOU': { n: 'Home team goals', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
+  'AOU': { n: 'Away team goals', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
+  'AH': { n: 'Handicap', s: [['H', 'Home'], ['A', 'Away']], line: 1 },
+  'WTN': { n: 'Win to nil', s: [['H', 'Home'], ['A', 'Away']] },
+  'WBTTS': { n: 'Win and both score', s: [['H', 'Home'], ['A', 'Away']] },
+  'COR': { n: 'Total corners', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
+  'CARD': { n: 'Total cards', s: [['O', 'Over'], ['U', 'Under']], line: 1 },
+  'OTHER': { n: 'Other (scorer, player, special)', text: 'describe the selection' }
+};
+const ST = { open: 'Open', won: 'Won', lost: 'Lost', void: 'Void', cashout: 'Cashed out', review: 'Check', hwon: 'Half won', hlost: 'Half lost' };
+const TYPES = { single: 'Single', double: 'Double', treble: 'Treble', acca: 'Accumulator', builder: 'Bet builder', system: 'System' };
+const S = { slipUrls: {}, players: [], email: '', db: null, user: null, sample: null, assets: null, me: null, canWrite: true, bets: [], cfg: {}, meta: null, results: [], fixtures: [], models: {}, names: {}, who: 'all', lg: 'all', draft: null, confirm: null, settling: new Set(), loaded: { bets: false, feeds: false } };
+
+function legLabel(l) {
+  const m = MK[l.mkt] || MK.OTHER;
+  let sel = l.sel;
+  if (m.s) { const f = m.s.find(x => x[0] === l.sel); sel = f ? f[1] : l.sel; if (l.sel === 'H') sel = l.home || sel; if (l.sel === 'A') sel = l.away || sel; }
+  const line = m.line && l.line !== '' && l.line != null ? ' ' + (l.mkt === 'AH' && +l.line > 0 ? '+' : '') + l.line : '';
+  return (m === MK.OTHER ? '' : m.n + ': ') + sel + line;
+}
+const personName = id => S.names[id] || (id === S.me ? 'You' : 'Friend');
+const people = () => { const s = new Set(S.bets.map(b => b.by).filter(Boolean)); Object.keys(S.cfg).forEach(k => s.add(k)); (S.players || []).forEach(k => s.add(k)); if (S.me) s.add(S.me); return [...s]; };
+const pColor = id => people().indexOf(id) === 0 ? 'var(--p1)' : people().indexOf(id) === 1 ? 'var(--p2)' : 'var(--mute)';
+const view = () => S.bets.filter(b => S.who === 'all' || b.by === S.who);
+const sDate = b => b.settledAt || b.placed || '';
+
+function status(msg) { const el = $('#status'); el.hidden = !msg; el.textContent = msg || ''; }
+
+// ---------- header ----------
+function renderHead() {
+  const ids = people();
+  $('#who').innerHTML = ids.length > 1 ? ['all', ...ids].map(id => `<button class="chip" data-who="${esc(id)}" aria-pressed="${S.who === id}">${esc(id === 'all' ? 'Both of you' : personName(id))}</button>`).join('') : '';
+  const bs = view(), st = bs.filter(BB.settled);
+  const P = st.reduce((s, b) => s + BB.pl(b), 0), stake = st.reduce((s, b) => s + BB.staked(b), 0);
+  const won = st.filter(b => b.status === 'won').length, decided = st.filter(b => b.status === 'won' || b.status === 'lost').length;
+  const open = bs.filter(b => !BB.settled(b));
+  const since = BB.addDays(BB.today(), -30), p30 = st.filter(b => sDate(b) >= since).reduce((s, b) => s + BB.pl(b), 0);
+  $('#kpis').innerHTML = `
+    <div class="kpi big"><b class="num">${money(P, 1)}</b><span>Profit and loss · ${money(p30, 1)} in the last 30 days</span></div>
+    <div class="kpi"><b>${stake ? pct(P / stake, 1) : '–'}</b><span>ROI on ${money(stake)} staked</span></div>
+    <div class="kpi"><b>${decided ? pct(won / decided) : '–'}</b><span>Strike rate, ${won} of ${decided}</span></div>
+    <div class="kpi"><b>${open.length}</b><span>Open bets, ${money(open.reduce((s, b) => s + BB.staked(b), 0))} riding${open.some(b => b.free) ? ' + ' + money(open.filter(b => b.free).reduce((s, b) => s + (+b.stake || 0), 0)) + ' in free bets' : ''}</span></div>
+    <div class="kpi"><b>${st.length ? (st.reduce((s, b) => s + (+b.odds || 0), 0) / st.length).toFixed(2) : '–'}</b><span>Average odds</span></div>`;
+  drawChart();
+}
+function series() {
+  const st = S.bets.filter(BB.settled).slice().sort((a, b) => sDate(a) < sDate(b) ? -1 : sDate(a) > sDate(b) ? 1 : 0);
+  const lines = [];
+  const mk = (id, color, label, f) => { let c = 0; const pts = [{ d: st.length ? sDate(st[0]) : BB.today(), y: 0 }]; for (const b of st.filter(f)) { c += BB.pl(b); pts.push({ d: sDate(b), y: c }); } lines.push({ id, color, label, pts }); };
+  const ids = people();
+  if (S.who === 'all') { mk('all', '#eef6f0', 'Combined', () => true); if (ids.length > 1) ids.forEach(id => mk(id, pColor(id), personName(id), b => b.by === id)); }
+  else mk(S.who, pColor(S.who), personName(S.who), b => b.by === S.who);
+  return lines;
+}
+function drawChart() {
+  const s = $('#pnl'), W = s.clientWidth, H = s.clientHeight; if (!W || !H) return;
+  const lines = series(), all = lines.flatMap(l => l.pts);
+  $('#legend').innerHTML = lines.length > 1 ? lines.map(l => `<span><i style="background:${l.color}"></i>${esc(l.label)}</span>`).join('') : '';
+  if (all.length < 2) { s.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#a9c4b5" font-size="15" font-family="Inter">Your running P&amp;L appears here once bets settle</text>`; return; }
+  const d0 = all.reduce((m, p) => p.d < m ? p.d : m, all[0].d), d1 = BB.today();
+  const span = Math.max(1, BB.dayDiff(d0, d1));
+  let lo = Math.min(0, ...all.map(p => p.y)), hi = Math.max(0, ...all.map(p => p.y)); if (hi - lo < 10) { hi += 5; lo -= 5; }
+  const pl = W < 520 ? 44 : 60, pr = 14, pt = 16, pb = 28;
+  const x = d => pl + (BB.dayDiff(d0, d) / span) * (W - pl - pr), y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+  const ticks = []; const step = niceStep((hi - lo) / 4); for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  let g = ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,${v === 0 ? .45 : .12})"/><text x="${pl - 8}" y="${y(v) + 4}" text-anchor="end" fill="#a9c4b5" font-size="12" font-family="Inter">${v < 0 ? '−' : ''}£${Math.abs(v)}</text>`).join('');
+  g += `<text x="${pl}" y="${H - 8}" fill="#a9c4b5" font-size="12" font-family="Inter">${esc(fmtD(d0))}</text><text x="${W - pr}" y="${H - 8}" text-anchor="end" fill="#a9c4b5" font-size="12" font-family="Inter">Today</text>`;
+  for (const l of lines) {
+    const pts = l.pts.concat([{ d: d1, y: l.pts[l.pts.length - 1].y }]);
+    const dd = pts.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.y).toFixed(1)).join(' ');
+    g += `<path d="${dd}" fill="none" stroke="${l.color}" stroke-width="${l.id === 'all' ? 3 : 2.2}" stroke-linejoin="round"/>`;
+    const last = pts[pts.length - 1]; g += `<circle cx="${x(last.d)}" cy="${y(last.y)}" r="4" fill="${l.color}"/>`;
+  }
+  s.innerHTML = g;
+}
+function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(r, 1)))); const m = r / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
+const fmtD = d => { const t = BB.parseYMD(d); return t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+const fmtDay = d => { const t = BB.parseYMD(d); return t.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); };
+
+// ---------- bets list ----------
+function renderBets() {
+  const q = $('#fQ').value.trim().toLowerCase(), f = $('#fStatus').value;
+  let bs = view().slice().sort((a, b) => (b.placed || '') < (a.placed || '') ? -1 : (b.placed || '') > (a.placed || '') ? 1 : (b.created || 0) - (a.created || 0));
+  if (f === 'open') bs = bs.filter(b => !BB.settled(b)); else if (f === 'settled') bs = bs.filter(BB.settled); else if (f !== 'all') bs = bs.filter(b => b.status === f);
+  if (q) bs = bs.filter(b => JSON.stringify([b.bookie, b.notes, (b.legs || []).map(l => [l.home, l.away, legLabel(l)])]).toLowerCase().includes(q));
+  const el = $('#betList');
+  if (!S.loaded.bets) { el.innerHTML = `<div class="empty"><span class="spin"></span>Loading bets…</div>`; return; }
+  if (!bs.length) { el.innerHTML = `<div class="empty">${S.bets.length ? 'No bets match.' : 'No bets yet. Add one by hand or drop in a bet slip screenshot.'}</div>`; return; }
+  el.innerHTML = bs.slice(0, 200).map(betCard).join('');
+}
+function betCard(b) {
+  const st = b.status || 'open', p = BB.pl(b), settled = BB.settled(b);
+  const pot = (+b.stake || 0) * (+b.odds || 0) - (b.free ? +b.stake || 0 : 0);
+  const legs = (b.legs || []).map((l, i) => `<li><span class="dot ${esc(l.st || 'open')}" title="${esc(ST[l.st] || 'Open')}"></span><div><b>${esc(l.home || '?')} v ${esc(l.away || '?')}</b> <span class="small mute">${l.date ? esc(fmtD(l.date)) : ''}${l.score ? ' · FT ' + esc(l.score) : ''}</span><div class="small">${esc(legLabel(l))}${l.mp ? ` <span class="mute">· model ${pct(l.mp)}</span>` : ''}</div></div><div class="small" style="text-align:right">${l.odds ? esc((+l.odds).toFixed(2)) : ''}${!settled && S.canWrite ? `<div><select data-legst="${esc(b.id)}" data-i="${i}" aria-label="Set leg result" style="min-height:34px;padding:4px;font-size:13px;width:auto"><option value="">Set…</option><option value="won">Won</option><option value="lost">Lost</option><option value="void">Void</option><option value="open">Open</option></select></div>` : ''}</div></li>`).join('');
+  const conf = S.confirm === b.id;
+  return `<article class="bet" id="b-${esc(b.id)}">
+    <header>
+      <div class="stampc"><span class="stamp s-${esc(st)}">${esc(ST[st] || st)}</span></div>
+      <div><b>${esc(TYPES[b.type] || 'Bet')}${(b.legs || []).length > 1 ? ' · ' + b.legs.length + ' legs' : ''}</b> <span class="mute">at ${esc(b.bookie || '?')}</span>
+        <div class="small mute">${esc(personName(b.by))} · ${b.placed ? esc(fmtD(b.placed)) : ''} · ${money(+b.stake || 0)}${b.free ? ' free bet (stake not returned)' : ''} @ ${esc((+b.odds || 0).toFixed(2))}${b.boost ? ' · boosted' : ''}${b.settledBy && settled ? ' · settled ' + esc(b.settledBy === 'auto' ? 'from the result' : b.settledBy === 'claude' ? 'by Claude' : 'by hand') : ''}</div></div>
+      <div class="amt">${settled ? `<b class="${cls(p)}">${money(p, 1)}</b><span class="small mute">returned ${money(+b.ret || 0)}</span>` : `<b>${money(pot)}</b><span class="small mute">${b.free ? 'to win, free stake not returned' : 'to return'}</span>`}</div>
+    </header>
+    <ul class="legs">${legs}</ul>
+    ${b.notes ? `<div class="small" style="padding:0 16px 8px">${esc(b.notes)}</div>` : ''}
+    ${S.canWrite ? `<footer>
+      ${b.slip && S.slipUrls[b.slip] ? `<a href="${esc(S.slipUrls[b.slip])}" target="_blank" rel="noopener"><img class="thumb" src="${esc(S.slipUrls[b.slip])}" alt="Bet slip"></a>` : ''}
+      ${!settled ? `<button data-act="won" data-id="${esc(b.id)}">Won</button><button data-act="lost" data-id="${esc(b.id)}">Lost</button><button data-act="void" data-id="${esc(b.id)}">Void</button><button data-act="cash" data-id="${esc(b.id)}">Cashed out</button>${S.sample ? `<button data-act="claude" data-id="${esc(b.id)}" ${S.settling.has(b.id) ? 'disabled' : ''}>${S.settling.has(b.id) ? '<span class="spin"></span>Checking' : 'Settle with Claude'}</button>` : ''}` : `<button data-act="reopen" data-id="${esc(b.id)}">Reopen</button>`}
+      <button data-act="edit" data-id="${esc(b.id)}">Edit</button>
+      ${conf ? `<button class="danger" data-act="del2" data-id="${esc(b.id)}">Delete for good</button><button data-act="nodel" data-id="${esc(b.id)}">Keep</button>` : `<button class="ghost danger" data-act="del" data-id="${esc(b.id)}">Delete</button>`}
+      <span class="small" id="msg-${esc(b.id)}"></span>
+    </footer>` : ''}
+  </article>`;
+}
+
+function applyOutcome(b) {
+  if (b.status === 'cashout') return b;
+  const o = BB.betOutcome(b); b.status = o.status; b.ret = o.ret;
+  if (BB.settled(b)) b.settledAt = b.settledAt || BB.today(); else delete b.settledAt;
+  return b;
+}
+const clone = b => JSON.parse(JSON.stringify(b));
+const byId = id => S.bets.find(b => b.id === id);
+
+async function act(e) {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  const id = t.dataset.id, b0 = byId(id); if (!b0) return;
+  const msg = $('#msg-' + CSS.escape(id));
+  const set = s => { if (msg) msg.textContent = s; };
+  let b = clone(b0);
+  try {
+    switch (t.dataset.act) {
+      case 'won': case 'lost': case 'void':
+        b.status = t.dataset.act; b.ret = t.dataset.act === 'won' ? Math.round((+b.stake || 0) * (+b.odds || 0) * 100) / 100 : t.dataset.act === 'void' ? +b.stake || 0 : 0;
+        b.legs = (b.legs || []).map(l => ({ ...l, st: l.st && l.st !== 'open' ? l.st : t.dataset.act === 'lost' ? l.st || 'open' : t.dataset.act }));
+        b.settledAt = BB.today(); b.settledBy = 'manual'; b.manual = true; await saveBet(b); break;
+      case 'cash': {
+        const holder = t.parentElement; if (holder.querySelector('.cashin')) return;
+        const w = document.createElement('span'); w.className = 'row cashin';
+        w.innerHTML = `<input type="number" step="0.01" min="0" inputmode="decimal" placeholder="Cash-out £" style="width:130px;min-height:38px"><button>Save</button>`;
+        holder.appendChild(w); w.querySelector('input').focus();
+        w.querySelector('button').onclick = async () => { const v = +w.querySelector('input').value; if (!(v >= 0)) return; b.status = 'cashout'; b.ret = v; b.settledAt = BB.today(); b.settledBy = 'manual'; b.manual = true; await saveBet(b); };
+        return;
+      }
+      case 'reopen': b.status = 'open'; b.ret = 0; delete b.settledAt; delete b.settledBy; b.manual = false; b.legs = (b.legs || []).map(l => ({ ...l, st: 'open' })); await saveBet(b); break;
+      case 'edit': openForm(b); break;
+      case 'del': S.confirm = id; renderBets(); break;
+      case 'nodel': S.confirm = null; renderBets(); break;
+      case 'del2': S.confirm = null; await dbDel(id); break;
+      case 'claude': await settleWithClaude(b); break;
+    }
+  } catch (err) { set(err && err.code === 'invalid_argument' ? 'You can view but not change bets here.' : 'Could not save, try again.'); }
+}
+async function legSet(e) {
+  const t = e.target.closest('[data-legst]'); if (!t || !t.value) return;
+  const b = clone(byId(t.dataset.legst)); const i = +t.dataset.i;
+  b.legs[i].st = t.value; b.legs[i].manual = true; b.manual = false;
+  applyOutcome(b); if (BB.settled(b)) b.settledBy = 'manual';
+  try { await saveBet(b); } catch (err) { t.value = ''; }
+}
+
+// ---------- auto-settle ----------
+let settleTimer = null;
+function autoSettle() {
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(async () => {
+    if (!S.canWrite || !S.results.length || !S.loaded.bets) return;
+    for (const b0 of S.bets) {
+      if (BB.settled(b0) || b0.manual || b0.status === 'cashout') continue;
+      const b = clone(b0); let changed = false;
+      for (const l of b.legs || []) {
+        if (l.st && l.st !== 'open') continue;
+        if (l.date && l.date > BB.today()) continue;
+        const r = BB.findResult({ home: l.home, away: l.away, date: l.date || b.placed, lg: l.lg }, S.results);
+        if (!r) continue;
+        const lab = BB.partsLabel(BB.legParts(l, r));
+        l.score = r.fh + '-' + r.fa;
+        if (lab) { l.st = lab; changed = true; } else if (!l.scoreSeen) { l.scoreSeen = true; changed = true; }
+      }
+      if (!changed) continue;
+      applyOutcome(b); if (BB.settled(b)) b.settledBy = 'auto';
+      try { await saveBet(b); } catch (e) { if (e && e.code === 'invalid_argument') { S.canWrite = false; return; } }
+    }
+  }, 1200);
+}
+async function settleWithClaude(b0) {
+  const b = clone(b0); S.settling.add(b.id); renderBets();
+  try {
+    const legs = (b.legs || []).map((l, i) => {
+      const cands = S.results.filter(r => (!l.date || Math.abs(BB.dayDiff(l.date, r.date)) <= 3) && (BB.sim(l.home, r.h) >= 0.4 || BB.sim(l.away, r.a) >= 0.4)).slice(0, 4);
+      return { i, match: `${l.home} v ${l.away}`, date: l.date || b.placed, market: legLabel(l), odds: l.odds, current: l.st || 'open', results: cands.map(r => ({ date: r.date, home: r.h, away: r.a, ft: r.fh + '-' + r.fa, ht: r.hh == null ? null : r.hh + '-' + r.ha, corners: r.hc == null ? null : r.hc + r.ac, cards: r.hy == null ? null : r.hy + r.ay + (r.hr || 0) + (r.ar || 0) })) };
+    });
+    const prompt = `You settle football bets. For each leg below decide whether it won, lost, was void, or is still open (no matching result, or the result data cannot decide the market, e.g. goalscorer bets). Use only the results supplied; never guess a score. Half-won and half-lost apply to quarter-goal Asian lines. Reply with JSON only: {"legs":[{"i":0,"st":"won|lost|void|hwon|hlost|open","why":"short reason"}]}\n\nLEGS:\n${JSON.stringify(legs)}`;
+    const out = await S.sample.json(prompt, { modelTier: 'default' });
+    let n = 0;
+    for (const x of (out && out.legs) || []) { const l = b.legs[x.i]; if (!l || !['won', 'lost', 'void', 'hwon', 'hlost'].includes(x.st)) continue; if (l.st && l.st !== 'open') continue; l.st = x.st; l.why = String(x.why || '').slice(0, 140); n++; }
+    applyOutcome(b); if (BB.settled(b)) b.settledBy = 'claude';
+    if (n) await saveBet(b);
+    S.settling.delete(b.id); renderBets();
+    const m = $('#msg-' + CSS.escape(b.id)); if (m) m.textContent = n ? `Claude settled ${n} leg${n > 1 ? 's' : ''}.` : 'No result found yet for the open legs. Try again after the match, or set them by hand.';
+  } catch (e) {
+    S.settling.delete(b.id); renderBets();
+    const m = $('#msg-' + CSS.escape(b.id)); if (m) m.textContent = e && e.code === 'rate_limited' ? 'Claude is busy, try again in a minute.' : 'Claude could not settle this one. Set it by hand.';
+  }
+}
+
+// ---------- bet form ----------
+const newDraft = () => ({ id: null, by: S.me, bookie: '', placed: BB.today(), type: 'single', stake: '', odds: '', free: false, boost: false, notes: '', legs: [{ lg: '', date: '', home: '', away: '', mkt: '1X2', sel: 'H', line: '', odds: '' }], slip: null });
+function openForm(b) {
+  S.draft = b ? clone(b) : newDraft(); S.draft.oddsTouched = !!(b && b.odds);
+  $('#formCard').hidden = false; $('#formTitle').textContent = b ? 'Edit bet' : 'New bet';
+  $('#f-bookie').value = S.draft.bookie || ''; $('#f-placed').value = S.draft.placed || BB.today(); $('#f-type').value = S.draft.type || 'single';
+  $('#f-stake').value = S.draft.stake ?? ''; $('#f-odds').value = S.draft.odds ?? ''; $('#f-free').checked = !!S.draft.free; $('#f-boost').checked = !!S.draft.boost; $('#f-notes').value = S.draft.notes || '';
+  $('#slipPrev').hidden = !(S.draft.slip && S.slipUrls[S.draft.slip]); if (S.draft.slip && S.slipUrls[S.draft.slip]) $('#slipPrev').src = S.slipUrls[S.draft.slip];
+  $('#dropMsg').textContent = ''; $('#formMsg').textContent = '';
+  renderLegs(); location.hash = '#bets'; $('#formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function closeForm() { S.draft = null; $('#formCard').hidden = true; }
+function matchOpts() {
+  const from = BB.addDays(BB.today(), -10);
+  const items = S.fixtures.map(f => [f.date, f.lg, f.h, f.a]).concat(S.results.filter(r => r.date >= from).map(r => [r.date, r.lg, r.h, r.a]));
+  items.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  return items;
+}
+function renderLegs() {
+  const d = S.draft;
+  $('#legs').innerHTML = d.legs.map((l, i) => {
+    const m = MK[l.mkt] || MK.OTHER;
+    const sel = m.s ? `<select data-li="${i}" data-k="sel">${m.s.map(([v, t]) => `<option value="${v}" ${l.sel === v ? 'selected' : ''}>${esc(v === 'H' && l.home ? l.home : v === 'A' && l.away ? l.away : t)}</option>`).join('')}</select>` : `<input data-li="${i}" data-k="sel" value="${esc(l.sel)}" placeholder="${esc(m.text)}">`;
+    return `<div class="leg">
+      <label class="m">Match<input data-li="${i}" data-k="match" list="matches" value="${esc(l.home || l.away ? (l.home || '') + ' v ' + (l.away || '') : '')}" placeholder="Home v Away" autocomplete="off"></label>
+      <label>Date<input type="date" data-li="${i}" data-k="date" value="${esc(l.date)}"></label>
+      <label>Market<select data-li="${i}" data-k="mkt">${Object.entries(MK).map(([k, v]) => `<option value="${k}" ${l.mkt === k ? 'selected' : ''}>${esc(v.n)}</option>`).join('')}</select></label>
+      <label>Pick${sel}</label>
+      <label>Line<input data-li="${i}" data-k="line" type="number" step="0.25" inputmode="decimal" value="${esc(l.line)}" ${m.line ? '' : 'disabled'}></label>
+      <label>Odds<input data-li="${i}" data-k="odds" type="number" step="0.01" min="1" inputmode="decimal" value="${esc(l.odds)}"></label>
+      <button type="button" class="ghost x" data-rm="${i}" aria-label="Remove selection" ${d.legs.length < 2 ? 'disabled' : ''}>✕</button>
+      <div class="hint" id="hint-${i}">${legHint(l)}</div>
+    </div>`;
+  }).join('');
+  oddsHint();
+}
+function legHint(l) {
+  if (!l.home || !l.away) return '';
+  const lg = l.lg || guessLg(l.home, l.away);
+  const P = lg ? BB.predict(S.models, lg, l.home, l.away) : null;
+  const p = BB.legProb(P, l);
+  if (p == null) return lg ? '' : 'Not in the fixture data, so it will need settling by hand or by Claude.';
+  const v = +l.odds ? (+l.odds * p - 1) : null;
+  return `Model ${pct(p)} · fair odds ${fair(p)}${v != null ? ` · <b class="${cls(v)}">${v >= 0 ? 'value +' : 'no value '}${pct(Math.abs(v), 0)}</b>` : ''}`;
+}
+function guessLg(h, a) {
+  let best = null, bs = 1.3;
+  for (const f of S.fixtures.concat(S.results.slice(-600))) { const s = BB.sim(h, f.h) + BB.sim(a, f.a); if (s > bs) { bs = s; best = f.lg; } }
+  return best;
+}
+function oddsHint() {
+  const d = S.draft; const prod = d.legs.reduce((p, l) => p * (+l.odds || 1), 1);
+  const all = d.legs.every(l => +l.odds);
+  if (all && !d.oddsTouched && d.type !== 'builder') { d.odds = +prod.toFixed(2); $('#f-odds').value = d.odds; }
+  $('#oddsHint').textContent = all && d.legs.length > 1 ? `Legs multiply to ${prod.toFixed(2)}` : '';
+}
+function legInput(e) {
+  const t = e.target; if (!t.dataset || t.dataset.li == null) return;
+  const l = S.draft.legs[+t.dataset.li], k = t.dataset.k;
+  if (k === 'match') {
+    const v = t.value; const m = v.split(/\s+(?:v|vs|-|–)\s+/i);
+    const hit = matchOpts().find(o => `${o[2]} v ${o[3]} · ${fmtD(o[0])} · ${o[1]}` === v);
+    if (hit) { l.home = hit[2]; l.away = hit[3]; l.date = hit[0]; l.lg = hit[1]; t.value = `${l.home} v ${l.away}`; renderLegs(); return; }
+    l.home = (m[0] || '').trim(); l.away = (m[1] || '').trim(); l.lg = '';
+  } else if (k === 'mkt') { l.mkt = t.value; const m = MK[l.mkt]; l.sel = m.s ? m.s[0][0] : ''; if (!m.line) l.line = ''; else if (l.line === '') l.line = l.mkt === 'AH' ? -0.5 : l.mkt === 'COR' ? 9.5 : l.mkt === 'CARD' ? 3.5 : l.mkt === 'HOU' || l.mkt === 'AOU' || l.mkt === 'HTOU' ? 0.5 : 2.5; renderLegs(); return; }
+  else l[k] = t.value;
+  const h = $('#hint-' + t.dataset.li); if (h) h.innerHTML = legHint(l);
+  if (k === 'odds') oddsHint();
+}
+async function submitBet(e) {
+  e.preventDefault();
+  const d = S.draft; if (!d) return;
+  const legs = d.legs.filter(l => l.home || l.away || l.sel).map(l => {
+    const lg = l.lg || guessLg(l.home, l.away) || '';
+    const P = lg ? BB.predict(S.models, lg, l.home, l.away) : null; const mp = BB.legProb(P, l);
+    const o = { lg, date: l.date || '', home: l.home.trim(), away: l.away.trim(), mkt: l.mkt, sel: String(l.sel || '').trim(), line: l.line === '' || l.line == null ? '' : +l.line, odds: +l.odds || '', st: l.st || 'open' };
+    if (l.score) o.score = l.score; if (l.manual) o.manual = true;
+    if (mp != null && (!d.id || l.mp == null)) o.mp = +mp.toFixed(4); else if (l.mp != null) o.mp = l.mp;
+    return o;
+  });
+  if (!legs.length) { $('#formMsg').textContent = 'Add at least one selection.'; return; }
+  const stake = +$('#f-stake').value, odds = +$('#f-odds').value || +legs.reduce((p, l) => p * (+l.odds || 1), 1).toFixed(2);
+  if (!(stake > 0)) { $('#formMsg').textContent = 'Enter the stake.'; return; }
+  const type = $('#f-type').value;
+  const b = { id: d.id || (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)), by: d.by || S.me, bookie: $('#f-bookie').value.trim(), placed: $('#f-placed').value || BB.today(), type, stake, odds, free: $('#f-free').checked, boost: $('#f-boost').checked, notes: $('#f-notes').value.trim().slice(0, 500), legs, slip: d.slip || null, created: d.created || Date.now(), status: d.status || 'open', ret: d.ret || 0 };
+  if (d.status === 'cashout' || d.manual) { b.status = d.status; b.ret = d.ret; b.manual = d.manual; b.settledAt = d.settledAt; b.settledBy = d.settledBy; }
+  else { applyOutcome(b); if (BB.settled(b)) b.settledBy = d.settledBy || 'manual'; }
+  if (b.settledAt === undefined) delete b.settledAt; if (b.settledBy === undefined) delete b.settledBy;
+  $('#saveBet').disabled = true; $('#formMsg').textContent = 'Saving…';
+  try { await saveBet(b); closeForm(); autoSettle(); }
+  catch (err) { $('#formMsg').textContent = err && err.code === 'invalid_argument' ? 'You do not have access to add bets.' : 'Could not save, try again.'; }
+  $('#saveBet').disabled = false;
+}
+
+// ---------- screenshot reading ----------
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+}
+// ---------- screenshot reading (on-device OCR, no AI) ----------
+let tessP = null;
+function loadTess() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tessP) tessP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = () => res(window.Tesseract); s.onerror = rej; document.head.appendChild(s); });
+  return tessP;
+}
+async function readSlip(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  if (!S.draft) openForm(null);
+  const msg = $('#dropMsg');
+  let blob; try { blob = await shrink(file); } catch (e) { blob = file; }
+  const prev = $('#slipPrev'); prev.src = URL.createObjectURL(blob); prev.hidden = false;
+  uploadSlip(blob).then(p => { if (p && S.draft) S.draft.slip = p; });
+  msg.innerHTML = '<span class="spin"></span>Reading the slip on this device…';
+  try {
+    const T = await loadTess();
+    const r = await T.recognize(blob, 'eng', { logger: m => { if (m.status === 'recognizing text') msg.innerHTML = `<span class="spin"></span>Reading the slip… ${Math.round((m.progress || 0) * 100)}%`; } });
+    const text = (r && r.data && r.data.text) || '';
+    const out = parseSlipText(text);
+    fillFromSlip(out);
+    const found = out.legs.length;
+    msg.innerHTML = '';
+    msg.append(document.createTextNode(found ? `Found ${found} selection${found > 1 ? 's' : ''}. Check every line before saving: phone reading is good with names and numbers but can miss markets.` : 'Could not pick out the selections. The text it read is below; fill the form in from it.'));
+    const det = document.createElement('details'); det.style.marginTop = '8px'; det.innerHTML = '<summary>Text read from the slip</summary>';
+    const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;text-align:left;font-size:13px'; pre.textContent = text; det.appendChild(pre); msg.appendChild(det);
+  } catch (e) { msg.textContent = 'Could not read that image. Fill the form in by hand.'; }
+}
+
+const BOOKIES = ['bet365', 'sky bet', 'skybet', 'paddy power', 'william hill', 'betfair', 'ladbrokes', 'coral', 'betfred', 'betvictor', 'unibet', 'boylesports', 'boyle sports', '888sport', 'betway', 'midnite', 'star sports', 'livescore bet', 'virgin bet', 'kwiff', 'betuk', 'talksport bet', 'spreadex', 'betmgm', 'bwin', 'quinnbet', 'grosvenor', 'parimatch', 'tote'];
+const BNAME = { 'bet365': 'Bet365', 'sky bet': 'Sky Bet', 'skybet': 'Sky Bet', 'paddy power': 'Paddy Power', 'william hill': 'William Hill', 'betfair': 'Betfair', 'ladbrokes': 'Ladbrokes', 'coral': 'Coral', 'betfred': 'Betfred', 'betvictor': 'BetVictor', 'unibet': 'Unibet', 'boylesports': 'Boylesports', 'boyle sports': 'Boylesports', '888sport': '888sport', 'betway': 'Betway', 'midnite': 'Midnite', 'star sports': 'Star Sports', 'livescore bet': 'LiveScore Bet', 'virgin bet': 'Virgin Bet', 'kwiff': 'Kwiff', 'betuk': 'BetUK', 'talksport bet': 'talkSPORT BET', 'spreadex': 'Spreadex', 'betmgm': 'BetMGM', 'bwin': 'bwin', 'quinnbet': 'QuinnBet', 'grosvenor': 'Grosvenor', 'parimatch': 'Parimatch', 'tote': 'Tote' };
+function oddsIn(s) {
+  const out = [];
+  s.replace(/(^|[^\d£.])(\d{1,3})\s*\/\s*(\d{1,3})(?![\d/])/g, (m, p, n, d) => { if (+d > 0 && +d <= 100) out.push(+(n / d + 1).toFixed(2)); return m; });
+  if (/\bevs\b|\bevens\b/i.test(s)) out.push(2);
+  if (!out.length) s.replace(/(^|[^\d£.,])(\d{1,3}\.\d{2,3})(?![\d.])/g, (m, p, v) => { if (+v >= 1.01 && +v < 1000) out.push(+v); return m; });
+  return out;
+}
+function parseSlipText(text) {
+  const raw = String(text || '');
+  const lines = raw.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const low = raw.toLowerCase();
+  const o = { bookie: '', stake: '', odds: '', free: /free bet|bet token|bonus bet|bet credit/i.test(raw), boost: /boost|enhanced|price ?bump/i.test(raw), type: '', legs: [] };
+  const bk = BOOKIES.find(b => low.includes(b)); if (bk) o.bookie = BNAME[bk];
+  const money = re => { const m = raw.match(re); return m ? +m[1].replace(/,/g, '') : null; };
+  const stake = money(/(?:total\s+)?stake[^\d£\n]{0,20}£?\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/(?:free bet|bet token|bet credit)[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/£\s?([\d,]+(?:\.\d{2})?)\s*(?:stake|bet|single|win)/i);
+  if (stake) o.stake = stake;
+  const ret = money(/(?:potential|est\.?|estimated|to)\s+(?:return|returns|payout|winnings)[^\d£\n]{0,20}£?\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/returns?[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i);
+  if (/bet builder|same game|request a bet|#?getaprice|build ?a ?bet|betbuilder/i.test(raw)) o.type = 'builder';
+  // find match lines
+  const known = matchOpts();
+  const hits = [];
+  lines.forEach((l, i) => {
+    const clean = l.replace(/\b(mon|tue|wed|thu|fri|sat|sun)\w*\b.*$/i, '').replace(/\s+\d{1,2}[:.]\d\d\b.*$/, '').replace(/\s+(\d{1,3}\s*\/\s*\d{1,3}|evs|evens|\d{1,3}\.\d{2})\s*$/i, '');
+    const m = clean.match(/^(.{2,40}?)\s+(v|vs|v\.|vs\.|-|–|—)\s+(.{2,40}?)$/i);
+    if (!m) return;
+    const home = m[1].replace(/^[^A-Za-z]+/, '').trim(), away = m[3].replace(/[^A-Za-z)]+$/, '').trim();
+    if (!home || !away) return;
+    let best = null, bs = 1.2;
+    for (const k of known) { const s = BB.sim(home, k[2]) + BB.sim(away, k[3]); if (s > bs) { bs = s; best = k; } }
+    if (!best && !/^v/i.test(m[2])) return; // a dash only counts as "v" for known fixtures
+    hits.push({ i, line: l, home: best ? best[2] : home, away: best ? best[3] : away, date: best ? best[0] : '', lg: best ? best[1] : '' });
+  });
+  const skip = l => /^(bet365|sky ?bet|single|double|treble|acca|accumulator|fourfold|\d+ ?fold|my bets|open|settled|bet receipt|bet placed|cash ?out.*)$/i.test(l) || BOOKIES.some(b => l.toLowerCase().includes(b));
+  const selAbove = hits.length ? lines.slice(0, hits[0].i).filter(l => !skip(l)).length >= 1 : false;
+  hits.forEach((h, n) => {
+    const from = n ? hits[n - 1].i + 1 : 0, to = n + 1 < hits.length ? hits[n + 1].i - 1 : lines.length - 1;
+    // slips put the pick and market either above the event line (bet365 style) or below it
+    const before = selAbove ? lines.slice(Math.max(from, h.i - 4), h.i) : [], after = selAbove ? [] : lines.slice(h.i + 1, Math.min(to, h.i + 4) + 1);
+    const block = before.concat(after).filter(l => !/stake|return|free bet|total odds|cash ?out|bet ref|placed/i.test(l)), bt = block.join(' ').toLowerCase();
+    const leg = { lg: h.lg, date: h.date, home: h.home, away: h.away, mkt: '1X2', sel: 'H', line: '', odds: '' };
+    const teamIn = () => { let sh = 0, sa = 0; for (const l of block) { sh = Math.max(sh, BB.sim(l.replace(/[\d/.]+$/, ''), h.home)); sa = Math.max(sa, BB.sim(l.replace(/[\d/.]+$/, ''), h.away)); if ((' ' + l.toLowerCase() + ' ').includes(' ' + BB.canon(h.home) + ' ')) sh = Math.max(sh, .9); if ((' ' + l.toLowerCase() + ' ').includes(' ' + BB.canon(h.away) + ' ')) sa = Math.max(sa, .9); } return sh >= sa ? (sh >= .5 ? 'H' : '') : (sa >= .5 ? 'A' : ''); };
+    const ou = bt.match(/\b(over|under)\s*(\d{1,2}(?:\.\d{1,2})?)/);
+    if (/both teams to score|btts|both to score/.test(bt)) { leg.mkt = 'BTTS'; leg.sel = /\bno\b/.test(bt) ? 'N' : 'Y'; }
+    else if (/correct score/.test(bt)) { const c = bt.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/); leg.mkt = 'CS'; leg.sel = c ? c[1] + '-' + c[2] : ''; }
+    else if (ou) { leg.mkt = /corner/.test(bt) ? 'COR' : /card|booking/.test(bt) ? 'CARD' : /first half|1st half|half time|half-time/.test(bt) ? 'HTOU' : 'OU'; leg.sel = ou[1] === 'over' ? 'O' : 'U'; leg.line = +ou[2]; }
+    else if (/double chance/.test(bt)) { const t = teamIn(); leg.mkt = 'DC'; leg.sel = /draw/.test(bt) ? (t === 'A' ? 'X2' : '1X') : '12'; }
+    else if (/draw no bet/.test(bt)) { leg.mkt = 'DNB'; leg.sel = teamIn() || 'H'; }
+    else if (/handicap/.test(bt)) { const l = bt.match(/([+-]\d{1,2}(?:\.\d{1,2})?)/); leg.mkt = 'AH'; leg.sel = teamIn() || 'H'; leg.line = l ? +l[1] : 0; }
+    else if (/win to nil/.test(bt)) { leg.mkt = 'WTN'; leg.sel = teamIn() || 'H'; }
+    else if (/half[ -]?time result|1st half result|first half result/.test(bt)) { leg.mkt = 'HT1X2'; leg.sel = /\bdraw\b/.test(bt) ? 'D' : teamIn() || 'H'; }
+    else if (/anytime|first goalscorer|to score|goalscorer|shots|assist|to be booked|player/.test(bt)) { leg.mkt = 'OTHER'; leg.sel = (before[0] || block[0] || '').replace(/\s+[\d/.]+$/, '').slice(0, 60); }
+    else { leg.mkt = '1X2'; leg.sel = /\bdraw\b/.test(bt) ? 'D' : teamIn() || 'H'; }
+    const od = oddsIn(h.line.replace(/\d{1,2}:\d\d/g, ' ')).concat(oddsIn(block.join(' ')));
+    if (od.length && o.type !== 'builder') leg.odds = od[0];
+    o.legs.push(leg);
+  });
+  if (stake && ret && ret > stake) o.odds = +(ret / stake + (o.free ? 1 : 0)).toFixed(2);
+  else if (o.legs.length && o.legs.every(l => l.odds)) o.odds = +o.legs.reduce((p, l) => p * l.odds, 1).toFixed(2);
+  if (!o.type) o.type = o.legs.length <= 1 ? 'single' : o.legs.length === 2 ? 'double' : o.legs.length === 3 ? 'treble' : 'acca';
+  return o;
+}
+
+function fillFromSlip(o) {
+  const d = S.draft; const n = v => Number.isFinite(+v) && v !== null && v !== '' ? +v : '';
+  const str = v => typeof v === 'string' ? v.slice(0, 80) : '';
+  if (str(o.bookie)) d.bookie = str(o.bookie);
+  if (/^\d{4}-\d\d-\d\d$/.test(o.placed || '')) d.placed = o.placed;
+  if (TYPES[o.type]) d.type = o.type;
+  if (n(o.stake) !== '') d.stake = n(o.stake);
+  if (n(o.odds) !== '') { d.odds = n(o.odds); d.oddsTouched = true; }
+  d.free = !!o.free; d.boost = !!o.boost;
+  if (Array.isArray(o.legs) && o.legs.length) d.legs = o.legs.slice(0, 20).map(l => ({ lg: str(l.lg).toUpperCase().slice(0, 4), date: /^\d{4}-\d\d-\d\d$/.test(l.date || '') ? l.date : '', home: str(l.home), away: str(l.away), mkt: MK[l.mkt] ? l.mkt : 'OTHER', sel: str(String(l.sel ?? '')), line: n(l.line), odds: n(l.odds) }));
+  if (d.legs.length > 1 && d.type === 'single') d.type = d.legs.length === 2 ? 'double' : d.legs.length === 3 ? 'treble' : 'acca';
+  if (o.status === 'won' || o.status === 'lost') d.legs.forEach(l => { if (o.status === 'won') l.st = 'won'; });
+  if (o.status === 'cashout' && n(o.cashout) !== '') { d.status = 'cashout'; d.ret = n(o.cashout); d.manual = true; d.settledAt = BB.today(); d.settledBy = 'manual'; }
+  if (o.status === 'lost') { d.status = 'lost'; d.ret = 0; d.manual = true; d.settledAt = BB.today(); d.settledBy = 'manual'; }
+  $('#f-bookie').value = d.bookie; $('#f-placed').value = d.placed; $('#f-type').value = d.type; $('#f-stake').value = d.stake; $('#f-odds').value = d.odds; $('#f-free').checked = d.free; $('#f-boost').checked = d.boost;
+  renderLegs();
+}
+
+// ---------- fixtures ----------
+function renderFixtures() {
+  const lgs = S.meta && S.meta.leagues ? S.meta.leagues : {};
+  const end = BB.addDays(BB.today(), 7);
+  const fx = S.fixtures.filter(f => f.date >= BB.today() && f.date <= end);
+  const present = [...new Set(fx.map(f => f.lg))];
+  $('#lgChips').innerHTML = ['all', ...present].map(l => `<button class="lchip" data-lg="${esc(l)}" aria-pressed="${S.lg === l}">${esc(l === 'all' ? 'All leagues' : lgs[l] || l)}</button>`).join('');
+  if (!S.loaded.feeds) { $('#fxList').innerHTML = `<div class="empty"><span class="spin"></span>Loading fixtures…</div>`; return; }
+  const list = fx.filter(f => S.lg === 'all' || f.lg === S.lg).sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
+  if (!list.length) { $('#fxList').innerHTML = `<div class="empty">No fixtures loaded for the next 7 days yet. They refresh every morning.</div>`; $('#topLeans').innerHTML = ''; return; }
+  const rows = list.map(f => ({ f, P: BB.predict(S.models, f.lg, f.h, f.a) }));
+  const top = [];
+  for (const { f, P } of rows) { if (!P || P.nH < 5 || P.nA < 5) continue; const l = BB.leans(P)[0]; if (l) top.push({ f, l }); }
+  top.sort((a, b) => b.l.score - a.l.score);
+  $('#topLeans').innerHTML = top.length ? `<thead><tr><th>Match</th><th>Kick-off</th><th>Lean</th><th class="n">Model</th><th class="n">Fair odds</th><th></th></tr></thead><tbody>${top.slice(0, 10).map(({ f, l }) => `<tr><td><b>${esc(f.h)} v ${esc(f.a)}</b> <span class="small mute">${esc(lgs[f.lg] || f.lg)}</span></td><td>${esc(fmtD(f.date))} ${esc(f.time)}</td><td>${esc(l.label)}</td><td class="n">${pct(l.p)}</td><td class="n">${fair(l.p)}</td><td>${S.canWrite ? `<button class="ghost" style="min-height:36px;padding:4px 10px" data-addlean="${esc(JSON.stringify({ f, m: l.mkt, s: l.sel, line: l.line }))}">Add</button>` : ''}</td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="mute">Not enough games played yet for strong leans.</td></tr></tbody>';
+  let html = '', day = '';
+  for (const { f, P } of rows) {
+    if (f.date !== day) { day = f.date; html += `<div class="day">${esc(fmtDay(day))}</div>`; }
+    const fh = BB.form(S.results, f.h, f.date), fa = BB.form(S.results, f.a, f.date);
+    const fd = a => `<span class="form">${a.slice().reverse().map(x => `<i class="${x.r}" title="${esc(x.s + ' v ' + x.opp)}">${x.r}</i>`).join('')}</span>`;
+    const ln = P ? BB.leans(P)[0] : null, low = !P || P.nH < 5 || P.nA < 5;
+    html += `<details class="fx"><summary>
+      <div class="num" style="font-size:20px">${esc(f.time || '–')}</div>
+      <div class="teams"><b>${esc(f.h)}${fd(fh)}</b><b>${esc(f.a)}${fd(fa)}</b><span class="lg">${esc(lgs[f.lg] || f.lg)}</span></div>
+      ${P ? `<div><div class="bar"><span class="h" style="width:${(P.ph * 100).toFixed(1)}%">${pct(P.ph)}</span><span class="d" style="width:${(P.pd * 100).toFixed(1)}%">${pct(P.pd)}</span><span class="a" style="width:${(P.pa * 100).toFixed(1)}%">${pct(P.pa)}</span></div><div class="small mute" style="margin-top:4px">Over 2.5 ${pct(P.o25)} · BTTS ${pct(P.btts)} · likely ${esc(P.scores[0][0])}</div></div>` : '<div class="small mute">No model data</div>'}
+      <div class="lean">${ln && !low ? `<b>${esc(ln.label)}</b>${pct(ln.p)} · fair ${fair(ln.p)}` : low ? '<span class="mute">Too few games to lean</span>' : '<span class="mute">No strong lean</span>'}</div>
+    </summary>${P ? fxDetail(f, P, fh, fa) : ''}</details>`;
+  }
+  $('#fxList').innerHTML = html;
+  const m = S.meta || {};
+  $('#feedInfo').textContent = m.updated ? `Fixtures and results from the open-matchday dataset, last checked ${new Date(m.updated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. Kick-offs are UK time.` : '';
+}
+function fxDetail(f, P, fh, fa) {
+  const h2h = S.results.filter(r => (BB.sim(r.h, f.h) >= .85 && BB.sim(r.a, f.a) >= .85) || (BB.sim(r.h, f.a) >= .85 && BB.sim(r.a, f.h) >= .85)).slice(-3);
+  const fl = (a, t) => a.length ? a.map(x => `<div class="small">${esc(fmtD(x.date))} ${x.home ? 'v' : '@'} ${esc(x.opp)} <b class="${x.r === 'W' ? 'pos' : x.r === 'L' ? 'neg' : ''}">${esc(x.s)}</b></div>`).join('') : '<div class="small mute">No games yet</div>';
+  const mk = [['1X2', 'H', null, f.h + ' win', P.ph], ['1X2', 'D', null, 'Draw', P.pd], ['1X2', 'A', null, f.a + ' win', P.pa], ['OU', 'O', 1.5, 'Over 1.5', P.o15], ['OU', 'O', 2.5, 'Over 2.5', P.o25], ['OU', 'O', 3.5, 'Over 3.5', P.o35], ['BTTS', 'Y', null, 'Both score', P.btts], ['BTTS', 'N', null, 'Not both score', 1 - P.btts]];
+  return `<div class="fxd">
+    <div><b>Model</b><div class="small">Expected goals ${P.lh.toFixed(2)} – ${P.la.toFixed(2)}${P.corners ? ` · corners ~${P.corners.toFixed(1)}` : ''}${P.cards ? ` · cards ~${P.cards.toFixed(1)}` : ''}</div>
+      <table style="margin-top:6px"><tbody>${mk.map(([m, s, l, t, p]) => `<tr><td>${esc(t)}</td><td class="n">${pct(p)}</td><td class="n mute">${fair(p)}</td><td style="width:1%">${S.canWrite ? `<button class="ghost" style="min-height:32px;padding:2px 8px;font-size:13px" data-addlean="${esc(JSON.stringify({ f, m, s, line: l }))}">Add</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      <div class="small mute" style="margin-top:6px">Likely scores: ${P.scores.map(s => esc(s[0]) + ' ' + pct(s[1])).join(', ')}</div></div>
+    <div><b>${esc(f.h)}, last 5</b>${fl(fh)}<b style="display:block;margin-top:10px">${esc(f.a)}, last 5</b>${fl(fa)}</div>
+    <div><b>Earlier meetings this season</b>${h2h.length ? h2h.map(r => `<div class="small">${esc(fmtD(r.date))} ${esc(r.h)} ${r.fh}-${r.fa} ${esc(r.a)}</div>`).join('') : '<div class="small mute">None this season</div>'}</div>
+  </div>`;
+}
+function addLean(t) {
+  let o; try { o = JSON.parse(t.dataset.addlean); } catch (e) { return; }
+  const leg = { lg: o.f.lg, date: o.f.date, home: o.f.h, away: o.f.a, mkt: o.m, sel: o.s, line: o.line ?? '', odds: '' };
+  if (!S.draft) { openForm(null); S.draft.legs = [leg]; }
+  else { const L = S.draft.legs; if (L.length === 1 && !L[0].home && !L[0].away) L[0] = leg; else L.push(leg); if (L.length > 1 && S.draft.type === 'single') { S.draft.type = L.length === 2 ? 'double' : L.length === 3 ? 'treble' : 'acca'; $('#f-type').value = S.draft.type; } }
+  renderLegs(); location.hash = '#bets'; $('#formCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ---------- stats ----------
+function group(bets, key) {
+  const m = new Map();
+  for (const b of bets) { for (const k of [].concat(key(b))) { if (k == null || k === '') continue; const g = m.get(k) || { k, n: 0, won: 0, dec: 0, stake: 0, pl: 0, odds: 0 }; g.n++; g.stake += BB.staked(b); g.pl += BB.pl(b); g.odds += +b.odds || 0; if (b.status === 'won') g.won++; if (b.status === 'won' || b.status === 'lost') g.dec++; m.set(k, g); } }
+  return [...m.values()].sort((a, b) => b.pl - a.pl);
+}
+const band = o => o < 1.5 ? '1.01–1.49' : o < 2 ? '1.50–1.99' : o < 3 ? '2.00–2.99' : o < 5 ? '3.00–4.99' : o < 10 ? '5.00–9.99' : '10.00+';
+function table(title, rows, label) {
+  if (!rows.length) return '';
+  return `<div class="card"><h3>${esc(title)}</h3><div class="scroll"><table class="stack"><thead><tr><th>${esc(label)}</th><th class="n">Bets</th><th class="n">Strike rate</th><th class="n">Avg odds</th><th class="n">Staked</th><th class="n">P&amp;L</th><th class="n">ROI</th></tr></thead><tbody>${rows.map(g => `<tr><td>${esc(g.k)}</td><td class="n">${g.n}</td><td class="n">${g.dec ? pct(g.won / g.dec) : '–'}</td><td class="n">${(g.odds / g.n).toFixed(2)}</td><td class="n">${money(g.stake)}</td><td class="n ${cls(g.pl)}">${money(g.pl, 1)}</td><td class="n ${cls(g.pl)}">${g.stake ? pct(g.pl / g.stake, 1) : '–'}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function renderStats() {
+  const st = view().filter(BB.settled);
+  const lgs = (S.meta && S.meta.leagues) || {};
+  const mkName = b => (b.legs || []).length === 1 ? (MK[b.legs[0].mkt] || MK.OTHER).n : b.type === 'builder' ? 'Bet builder' : 'Multiples';
+  if (!st.length) { $('#insights').innerHTML = '<li>Stats fill in as bets settle. Log a few and check back.</li>'; $('#months').innerHTML = ''; $('#beat').innerHTML = ''; $('#tables').innerHTML = ''; return; }
+  const T = [
+    ['By person', group(st, b => personName(b.by)), 'Person'],
+    ['By bookie', group(st, b => b.bookie || 'Unknown'), 'Bookie'],
+    ['By bet type', group(st, b => TYPES[b.type] || 'Other'), 'Type'],
+    ['By market', group(st, mkName), 'Market'],
+    ['By league (each bet counted in every league it touches)', group(st, b => [...new Set((b.legs || []).map(l => lgs[l.lg] || l.lg || 'Other'))]), 'League'],
+    ['By number of legs', group(st, b => { const n = (b.legs || []).length; return n >= 5 ? '5+ legs' : n + (n === 1 ? ' leg' : ' legs'); }), 'Legs'],
+    ['By odds', group(st, b => band(+b.odds || 1)).sort((a, b) => parseFloat(a.k) - parseFloat(b.k)), 'Odds band'],
+    ['Free bets and boosts', group(st, b => b.free ? 'Free bets' : b.boost ? 'Boosted' : 'Normal'), 'Kind']
+  ];
+  if (people().length < 2 || S.who !== 'all') T.shift();
+  $('#tables').innerHTML = T.map(([t, r, l]) => table(t, r, l)).join('');
+  // months
+  const mon = group(st, b => sDate(b).slice(0, 7)).sort((a, b) => a.k < b.k ? -1 : 1).slice(-12);
+  const mx = Math.max(1, ...mon.map(g => Math.abs(g.pl)));
+  $('#months').innerHTML = mon.map(g => { const w = Math.abs(g.pl) / mx * 50; return `<div class="mb"><span>${esc(BB.parseYMD(g.k + '-01').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }))}</span><div class="track"><i style="left:${g.pl >= 0 ? 50 : 50 - w}%;width:${w}%;background:${g.pl >= 0 ? 'var(--win)' : 'var(--loss)'}"></i><i style="left:50%;width:1px;background:var(--mute)"></i></div><b class="n ${cls(g.pl)}" style="text-align:right">${money(g.pl, 1)}</b></div>`; }).join('');
+  // beat the odds
+  const dec = st.filter(b => (b.status === 'won' || b.status === 'lost') && +b.odds > 1);
+  const exp = dec.reduce((s, b) => s + 1 / (+b.odds) * 0.95, 0), act = dec.filter(b => b.status === 'won').length;
+  const withMp = st.filter(b => (b.legs || []).length && b.legs.every(l => l.mp));
+  const ev = withMp.map(b => (+b.odds) * b.legs.reduce((p, l) => p * l.mp, 1) - 1);
+  const val = withMp.filter((b, i) => ev[i] > 0);
+  $('#beat').innerHTML = `<p style="margin-top:0">The prices you took implied about <b>${exp.toFixed(1)}</b> winners from ${dec.length} decided bets, after a typical 5% bookie margin. You landed <b class="${cls(act - exp)}">${act}</b>.</p>
+    <p class="small mute">${act - exp > 1.5 ? 'You are running above what the odds expected. Some of that may be skill, some luck: it takes a few hundred bets to tell.' : act - exp < -1.5 ? 'You are landing fewer winners than the prices implied. That is normal over short runs, but worth watching on the markets that are losing in the tables below.' : 'Results are close to what the odds implied, which is what most bettors see.'}</p>
+    ${withMp.length ? `<p class="small">Bets the model rated as value: <b>${val.length}</b> of ${withMp.length}, P&amp;L on those <b class="${cls(val.reduce((s, b) => s + BB.pl(b), 0))}">${money(val.reduce((s, b) => s + BB.pl(b), 0), 1)}</b>.</p>` : ''}`;
+  // insights
+  const ins = [];
+  const segs = [...group(st, b => b.bookie || 'Unknown').map(g => ({ ...g, t: 'at ' + g.k })), ...group(st, mkName).map(g => ({ ...g, t: 'on ' + g.k })), ...group(st, b => [...new Set((b.legs || []).map(l => lgs[l.lg] || l.lg).filter(Boolean))]).map(g => ({ ...g, t: 'in ' + g.k }))].filter(g => g.n >= 5 && g.stake > 0);
+  segs.sort((a, b) => b.pl / b.stake - a.pl / a.stake);
+  if (segs[0] && segs[0].pl > 0) ins.push(`Best patch: ${segs[0].t}, ${money(segs[0].pl, 1)} from ${segs[0].n} bets (${pct(segs[0].pl / segs[0].stake, 0)} ROI).`);
+  const w = segs[segs.length - 1]; if (w && w.pl < 0 && w !== segs[0]) ins.push(`Biggest leak: ${w.t}, ${money(w.pl, 1)} from ${w.n} bets (${pct(w.pl / w.stake, 0)} ROI).`);
+  const multis = st.filter(b => (b.legs || []).length >= 3 && b.status === 'lost');
+  const oneShort = multis.filter(b => b.legs.filter(l => l.st === 'lost').length === 1 && b.legs.every(l => l.st && l.st !== 'open'));
+  if (oneShort.length) ins.push(`${oneShort.length} of ${multis.length} lost accas went down by a single leg, costing ${money(oneShort.reduce((s, b) => s + (+b.stake || 0) * (+b.odds || 0), 0))} in would-be returns.${oneShort.length >= 3 ? ' Splitting into doubles or trebles, or using acca insurance, is worth a look.' : ''}`);
+  const sg = group(st, b => (b.legs || []).length === 1 ? 'Singles' : 'Multiples'); const sgl = sg.find(g => g.k === 'Singles'), mul = sg.find(g => g.k === 'Multiples');
+  if (sgl && mul && sgl.stake && mul.stake) ins.push(`Singles return ${pct(sgl.pl / sgl.stake, 0)} ROI, multiples ${pct(mul.pl / mul.stake, 0)}.`);
+  const seq = st.slice().sort((a, b) => sDate(a) < sDate(b) ? -1 : 1).filter(b => b.status === 'won' || b.status === 'lost');
+  let cur = 0, typ = ''; for (let i = seq.length - 1; i >= 0; i--) { const t = seq[i].status; if (!typ) typ = t; if (t !== typ) break; cur++; }
+  if (cur >= 3) ins.push(`On a run of ${cur} ${typ === 'won' ? 'winners' : 'losers'} in a row.`);
+  $('#insights').innerHTML = ins.map(s => `<li>${esc(s)}</li>`).join('') || '<li>Not enough settled bets for trends yet. They appear once a segment has 5 bets.</li>';
+}
+
+// ---------- bankroll ----------
+function monthPL(id) { const m = BB.today().slice(0, 7); return S.bets.filter(b => b.by === id && BB.settled(b) && sDate(b).slice(0, 7) === m).reduce((s, b) => s + BB.pl(b), 0); }
+function chasing(id) {
+  const bs = S.bets.filter(b => b.by === id).sort((a, b) => (a.created || 0) - (b.created || 0));
+  const stakes = bs.map(b => +b.stake || 0).sort((a, b) => a - b); const med = stakes[Math.floor(stakes.length / 2)] || 0;
+  const since = BB.addDays(BB.today(), -14);
+  return bs.filter((b, i) => i > 0 && b.placed >= since && med > 0 && (+b.stake || 0) >= 2 * med && bs[i - 1].status === 'lost' && b.placed <= BB.addDays(bs[i - 1].settledAt || bs[i - 1].placed || b.placed, 1)).length;
+}
+function renderBankroll() {
+  const ids = people();
+  $('#people').innerHTML = ids.map(id => {
+    const c = S.cfg[id] || {}, mine = id === S.me;
+    const all = S.bets.filter(b => b.by === id && BB.settled(b)).reduce((s, b) => s + BB.pl(b), 0);
+    const mp = monthPL(id), lim = +c.monthLimit || 0, used = lim ? Math.max(0, -mp) / lim : 0;
+    const stakes = S.bets.filter(b => b.by === id).map(b => +b.stake || 0);
+    const avg = stakes.length ? stakes.reduce((a, b) => a + b, 0) / stakes.length : 0;
+    const bank = (+c.bankroll || 0) + all, ch = chasing(id);
+    return `<div class="card"><h3>${esc(personName(id))}</h3>
+      <div class="kpis" style="margin-top:0"><div class="kpi"><b class="num" style="color:var(--ink)">${c.bankroll ? money(bank) : '–'}</b><span class="mute">Bankroll now${c.bankroll ? ' (started ' + money(+c.bankroll) + ')' : ''}</span></div>
+      <div class="kpi"><b class="num ${cls(mp)}">${money(mp, 1)}</b><span class="mute">This month</span></div></div>
+      ${lim ? `<p class="small" style="margin-bottom:4px">Monthly loss limit ${money(lim)}: ${pct(Math.min(used, 1))} used</p><div class="meter ${used >= 1 ? 'over' : used >= .8 ? 'warn' : ''}"><i style="width:${Math.min(100, used * 100)}%"></i></div>` : ''}
+      <p class="small">Average stake ${money(avg)}${c.bankroll && avg ? `, ${pct(avg / +c.bankroll, 1)} of the starting bankroll (1–3% is the usual guide)` : ''}.${c.maxStake ? ` Stake cap ${money(+c.maxStake)}.` : ''}${ch ? ` <b class="neg">${ch} bet${ch > 1 ? 's' : ''} in the last fortnight at double the usual stake straight after a loss.</b>` : ''}</p>
+      ${mine && S.canWrite ? `<form class="fgrid" data-cfg="${esc(id)}"><label>Starting bankroll £<input name="bankroll" type="number" min="0" step="1" value="${esc(c.bankroll || '')}"></label><label>Monthly loss limit £<input name="monthLimit" type="number" min="0" step="1" value="${esc(c.monthLimit || '')}"></label><label>Max single stake £<input name="maxStake" type="number" min="0" step="1" value="${esc(c.maxStake || '')}"></label><div style="align-self:end"><button class="primary" type="submit">Save</button></div></form>` : ''}
+    </div>`;
+  }).join('') || '<div class="empty">Loading…</div>';
+  renderWarn();
+}
+function renderWarn() {
+  if (!S.me) return; const c = S.cfg[S.me] || {}; const lim = +c.monthLimit || 0; const mp = monthPL(S.me);
+  const w = [];
+  if (lim && -mp >= lim) w.push(`You've reached your monthly loss limit of ${money(lim)}. Time for a break until next month.`);
+  else if (lim && -mp >= 0.8 * lim) w.push(`You've used ${pct(-mp / lim)} of your ${money(lim)} monthly loss limit.`);
+  if (chasing(S.me) >= 2) w.push('Several recent bets were much bigger than usual straight after a loss. That pattern is called chasing.');
+  $('#warn').innerHTML = w.map(s => `<div class="banner">${esc(s)}</div>`).join('');
+}
+
+// ---------- routing & events ----------
+function route() {
+  const v = (location.hash || '#bets').slice(1); const ok = ['bets', 'fixtures', 'stats', 'bankroll'].includes(v) ? v : 'bets';
+  $$('[data-view]').forEach(s => s.hidden = s.id !== 'v-' + ok);
+  $$('nav.tabs a').forEach(a => a.setAttribute('aria-current', a.dataset.v === ok ? 'page' : 'false'));
+  renderView(ok);
+}
+function renderView(v) { v = v || (location.hash || '#bets').slice(1); if (v === 'fixtures') renderFixtures(); else if (v === 'stats') renderStats(); else if (v === 'bankroll') renderBankroll(); else renderBets(); }
+function renderAll() { renderHead(); renderView(); renderWarn(); const bk = [...new Set(['Bet365', 'Sky Bet', 'Paddy Power', 'William Hill', 'Betfair', 'Ladbrokes', 'Coral', 'Betfred', 'BetVictor', 'Unibet', 'Boylesports', '888sport', 'Betway', 'Spreadex', ...S.bets.map(b => b.bookie).filter(Boolean)])]; $('#bookies').innerHTML = bk.map(b => `<option value="${esc(b)}">`).join(''); }
+function fillMatches() { $('#matches').innerHTML = matchOpts().map(o => `<option value="${esc(`${o[2]} v ${o[3]} · ${fmtD(o[0])} · ${o[1]}`)}">`).join(''); }
+
+window.addEventListener('hashchange', route);
+$('#who').addEventListener('click', e => { const t = e.target.closest('[data-who]'); if (!t) return; S.who = t.dataset.who; renderAll(); });
+$('#lgChips').addEventListener('click', e => { const t = e.target.closest('[data-lg]'); if (!t) return; S.lg = t.dataset.lg; renderFixtures(); });
+document.addEventListener('click', e => { const t = e.target.closest('[data-addlean]'); if (t) { e.preventDefault(); addLean(t); } });
+$('#betList').addEventListener('click', act);
+$('#betList').addEventListener('change', legSet);
+$('#fStatus').addEventListener('change', renderBets);
+$('#fQ').addEventListener('input', renderBets);
+$('#newBet').addEventListener('click', () => openForm(null));
+$('#cancelBet').addEventListener('click', closeForm);
+$('#addLeg').addEventListener('click', () => { const L = S.draft.legs, p = L[L.length - 1] || {}; L.push({ lg: '', date: p.date || '', home: '', away: '', mkt: '1X2', sel: 'H', line: '', odds: '' }); if (L.length > 1 && $('#f-type').value === 'single') { $('#f-type').value = L.length === 2 ? 'double' : L.length === 3 ? 'treble' : 'acca'; } renderLegs(); });
+$('#legs').addEventListener('input', legInput);
+$('#legs').addEventListener('change', e => { if (e.target.dataset.k === 'mkt' || e.target.dataset.k === 'match') legInput(e); });
+$('#legs').addEventListener('click', e => { const t = e.target.closest('[data-rm]'); if (!t) return; S.draft.legs.splice(+t.dataset.rm, 1); renderLegs(); });
+$('#f-odds').addEventListener('input', () => { if (S.draft) { S.draft.oddsTouched = !!$('#f-odds').value; } });
+$('#betForm').addEventListener('submit', submitBet);
+$('#people').addEventListener('submit', async e => {
+  const f = e.target.closest('[data-cfg]'); if (!f) return; e.preventDefault();
+  const v = n => { const x = +f.elements[n].value; return x > 0 ? x : 0; };
+  try { await saveCfg(f.dataset.cfg, { bankroll: v('bankroll'), monthLimit: v('monthLimit'), maxStake: v('maxStake') }); } catch (err) { }
+});
+const drop = $('#drop');
+drop.addEventListener('click', () => $('#file').click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readSlip(e.dataTransfer.files[0]); });
+$('#file').addEventListener('change', e => { readSlip(e.target.files[0]); e.target.value = ''; });
+document.addEventListener('paste', e => { const it = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith('image/')); if (it) { if (!S.draft) openForm(null); readSlip(it.getAsFile()); } });
+$('#f-stake').addEventListener('input', () => { const c = S.cfg[S.me] || {}; const v = +$('#f-stake').value; $('#formMsg').textContent = c.maxStake && v > +c.maxStake ? `That's above your ${money(+c.maxStake)} stake cap.` : ''; });
+const ro = new ResizeObserver(() => drawChart()); ro.observe($('#pnlfig'));
+// ---------- fixtures and results, loaded live from the open dataset ----------
+const LEAGUES = [
+  ['EPL', 'Premier League', 'ENG_1_premier-league'], ['ELC', 'Championship', 'ENG_2_championship'], ['EL1', 'League One', 'ENG_3_league-one'],
+  ['EL2', 'League Two', 'ENG_4_league-two'], ['SPL', 'Scottish Premiership', 'SCO_1_premiership'], ['LIG', 'La Liga', 'ESP_1_la-liga'],
+  ['BUN', 'Bundesliga', 'GER_1_bundesliga'], ['SEA', 'Serie A', 'ITA_1_serie-a'], ['FL1', 'Ligue 1', 'FRA_1_ligue-1'], ['ERE', 'Eredivisie', 'NED_1_eredivisie'],
+  ['UCL', 'Champions League', 'UEFA_1_champions-league'], ['UEL', 'Europa League', 'UEFA_1_europa-league'], ['FAC', 'FA Cup', 'ENG_CUP_fa-cup']
+];
+const SEASON = '2627';
+const DATA_BASES = [(window.BB_CONFIG && window.BB_CONFIG.dataBase) || 'https://raw.githubusercontent.com/oladeeayo/open-matchday/master/', 'https://cdn.jsdelivr.net/gh/oladeeayo/open-matchday@master/'];
+async function getText(path) {
+  for (const b of DATA_BASES) { try { const r = await fetch(b + path, { cache: 'no-cache' }); if (r.ok) return await r.text(); } catch (e) { } }
+  throw new Error('fetch failed ' + path);
+}
+function parseCSV(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; } else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  const h = rows.shift() || [];
+  return rows.filter(r => r.length > 1).map(r => Object.fromEntries(h.map((k, i) => [k.trim(), (r[i] || '').trim()])));
+}
+const UKF = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function toUK(date, time) {
+  // the dataset uses a fixed UTC+1 clock for kick-offs
+  if (!time || !/^\d\d:\d\d$/.test(time)) return [date, ''];
+  const [y, m, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number);
+  const p = Object.fromEntries(UKF.formatToParts(new Date(Date.UTC(y, m - 1, d, hh - 1, mm))).map(x => [x.type, x.value]));
+  return [`${p.year}-${p.month}-${p.day}`, `${p.hour}:${p.minute}`];
+}
+const nn = v => (v === '' || v == null || !Number.isFinite(+v) ? null : +v);
+async function loadFeeds(force) {
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem('bb-feeds') || 'null'); } catch (e) { }
+  const fresh = cached && cached.at && Date.now() - cached.at < 3 * 3600e3;
+  if (cached) applyFeeds(cached);
+  if (fresh && !force) return;
+  const results = [], fixtures = [];
+  const today = BB.today(), horizon = BB.addDays(today, 9);
+  let ok = 0;
+  await Promise.all(LEAGUES.map(async ([code, , folder]) => {
+    try {
+      const [rt, ft] = await Promise.all([getText(`data/${folder}/results_${SEASON}.csv`), getText(`data/${folder}/fixtures_${SEASON}.csv`).catch(() => '')]);
+      for (const r of parseCSV(rt)) {
+        if (r.ft_home === '' || r.ft_away === '' || !r.date) continue;
+        results.push({ lg: code, date: r.date, h: r.home, a: r.away, fh: +r.ft_home, fa: +r.ft_away, hh: nn(r.ht_home), ha: nn(r.ht_away), hc: nn(r.home_corners), ac: nn(r.away_corners), hy: nn(r.home_yellow), ay: nn(r.away_yellow), hr: nn(r.home_red), ar: nn(r.away_red) });
+      }
+      for (const f of parseCSV(ft)) {
+        const [d, t] = toUK(f.date, f.time);
+        if (d >= today && d <= horizon) fixtures.push({ lg: code, date: d, time: t, h: f.home, a: f.away });
+      }
+      ok++;
+    } catch (e) { }
+  }));
+  if (!ok) { if (!cached) { S.loaded.feeds = true; renderView(); } return; }
+  results.sort((a, b) => a.date < b.date ? -1 : 1);
+  const feed = { at: Date.now(), results, fixtures };
+  try { localStorage.setItem('bb-feeds', JSON.stringify(feed)); } catch (e) { }
+  applyFeeds(feed);
+}
+function applyFeeds(f) {
+  S.results = f.results || []; S.fixtures = f.fixtures || [];
+  S.models = BB.buildModels(S.results);
+  S.meta = { leagues: Object.fromEntries(LEAGUES.map(l => [l[0], l[1]])), updated: new Date(f.at).toISOString() };
+  S.loaded.feeds = true; fillMatches(); renderView(); autoSettle();
+}
+
+// ---------- shared data (Supabase) ----------
+const CFG = window.BB_CONFIG || {};
+let sb = null;
+const toBet = r => ({ ...(r.data || {}), id: r.id, by: (r.data && r.data.by) || r.owner });
+async function loadBets() {
+  const { data, error } = await sb.from('bets').select('id,owner,data');
+  if (error) { status('Could not load bets right now.'); return; }
+  S.bets = data.map(toBet); S.loaded.bets = true;
+  await signSlips(); renderAll(); autoSettle();
+}
+async function loadPeople() {
+  const [p, c] = await Promise.all([sb.from('players').select('user_id,name'), sb.from('settings').select('user_id,data')]);
+  if (!p.error) { S.names = {}; for (const r of p.data) S.names[r.user_id] = r.name; S.players = p.data.map(r => r.user_id); }
+  if (!c.error) { S.cfg = {}; for (const r of c.data) S.cfg[r.user_id] = r.data || {}; }
+  renderAll(); renderAcct();
+}
+async function saveBet(b) {
+  const { id, ...data } = b;
+  const { error } = await sb.from('bets').upsert({ id, owner: data.by || S.me, data: JSON.parse(JSON.stringify(data)), updated_at: new Date().toISOString() });
+  if (error) throw error;
+  const i = S.bets.findIndex(x => x.id === id); const nb = { ...data, id }; if (i >= 0) S.bets[i] = nb; else S.bets.push(nb);
+  renderAll();
+}
+async function dbDel(id) {
+  const b = byId(id);
+  const { error } = await sb.from('bets').delete().eq('id', id); if (error) throw error;
+  if (b && b.slip) sb.storage.from('slips').remove([b.slip]).catch(() => { });
+  S.bets = S.bets.filter(x => x.id !== id); renderAll();
+}
+async function saveCfg(uid, data) { const { error } = await sb.from('settings').upsert({ user_id: uid, data }); if (error) throw error; S.cfg[uid] = data; renderAll(); }
+async function uploadSlip(blob) {
+  if (!sb || !S.me) return null;
+  const path = `${S.me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await sb.storage.from('slips').upload(path, blob, { contentType: 'image/jpeg' });
+  if (error) return null;
+  const { data } = await sb.storage.from('slips').createSignedUrl(path, 3600 * 6); if (data) S.slipUrls[path] = data.signedUrl;
+  return path;
+}
+async function signSlips() {
+  const need = S.bets.map(b => b.slip).filter(p => p && !S.slipUrls[p]);
+  if (!need.length) return;
+  const { data } = await sb.storage.from('slips').createSignedUrls(need, 3600 * 6);
+  for (const r of data || []) if (r.signedUrl && /^https:\/\//.test(r.signedUrl)) S.slipUrls[r.path] = r.signedUrl;
+}
+function renderAcct() {
+  const el = $('#acct'); if (!el) return;
+  if (!S.me) { el.innerHTML = ''; return; }
+  el.innerHTML = `Signed in as <b>${esc(S.names[S.me] || S.email)}</b> · <button class="linkbtn" id="rename">Change name</button> · <button class="linkbtn" id="signout">Sign out</button>`;
+}
+async function setName(n) {
+  n = String(n || '').trim().slice(0, 30); if (!n) return;
+  await sb.from('players').upsert({ user_id: S.me, name: n }); S.names[S.me] = n; renderAll(); renderAcct();
+}
+function showLogin(msg) {
+  $('#login').hidden = false; $('#app').hidden = true;
+  $('#loginMsg').textContent = msg || '';
+}
+async function startApp(session) {
+  $('#login').hidden = true; $('#app').hidden = false;
+  S.me = session.user.id; S.email = session.user.email || ''; S.canWrite = true;
+  await loadPeople();
+  if (!S.names[S.me]) await setName((S.email.split('@')[0] || 'Player').replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+  await loadBets();
+  sb.channel('bb').on('postgres_changes', { event: '*', schema: 'public', table: 'bets' }, () => { clearTimeout(S.rt); S.rt = setTimeout(loadBets, 400); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => loadPeople())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'players' }, () => loadPeople()).subscribe();
+  loadFeeds();
+  setInterval(() => loadFeeds(), 3 * 3600e3);
+}
+(async () => {
+  route(); renderHead();
+  if (!CFG.supabaseUrl || !CFG.supabaseAnonKey || !window.supabase) { showLogin(!window.supabase ? 'Could not load the sign-in library. Check your connection and reload.' : 'This site is not connected to its database yet. Add the Supabase details to config.js (see README).'); $('#loginForm').hidden = true; return; }
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  const { data } = await sb.auth.getSession();
+  if (data && data.session) startApp(data.session); else showLogin();
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT') location.reload(); if (ev === 'PASSWORD_RECOVERY') { $('#newPw').hidden = false; } });
+})();
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('#loginMsg').textContent = 'Signing in…';
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('#lemail').value.trim(), password: $('#lpass').value });
+  if (error) { $('#loginMsg').textContent = 'That email and password did not match. Ask Paul to check your account in Supabase.'; return; }
+  startApp(data.session);
+});
+$('#resetPw').addEventListener('click', async () => {
+  const em = $('#lemail').value.trim(); if (!em) { $('#loginMsg').textContent = 'Type your email first.'; return; }
+  await sb.auth.resetPasswordForEmail(em, { redirectTo: location.href.split('#')[0] });
+  $('#loginMsg').textContent = 'If that email has an account, a reset link is on its way.';
+});
+document.addEventListener('click', async e => {
+  if (e.target.id === 'signout') { await sb.auth.signOut(); }
+  if (e.target.id === 'rename') { const box = $('#acct'); box.innerHTML = `<input id="nameIn" maxlength="30" value="${esc(S.names[S.me] || '')}" style="width:160px;min-height:36px;padding:4px 8px;color:#111;background:#fff"> <button class="linkbtn" id="nameOk">Save</button>`; $('#nameIn').focus(); }
+  if (e.target.id === 'nameOk') setName($('#nameIn').value);
+});
+$('#newPwForm').addEventListener('submit', async e => {
+  e.preventDefault(); const pw = $('#newPwIn').value;
+  if (pw.length < 8) { $('#newPwMsg').textContent = 'Use at least 8 characters.'; return; }
+  const { error } = await sb.auth.updateUser({ password: pw });
+  $('#newPwMsg').textContent = error ? 'Could not change it, try the link again.' : 'Password changed.'; if (!error) setTimeout(() => { $('#newPw').hidden = true; }, 1500);
+});
+
+}
+</script>
+</body>
+</html>
