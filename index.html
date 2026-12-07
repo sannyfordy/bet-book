@@ -858,19 +858,30 @@ function parseSlipText(text) {
   const raw = String(text || '');
   const lines = raw.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const low = raw.toLowerCase();
-  const o = { bookie: '', stake: '', odds: '', free: /free bet|bet token|bonus bet|bet credit/i.test(raw), boost: /boost|enhanced|price ?bump/i.test(raw), type: '', legs: [] };
+  const o = { bookie: '', stake: '', odds: '', free: /free bet|bet token|bonus bet|bet credit|voucher used|token used/i.test(raw), boost: /boost|enhanced|price ?bump/i.test(raw), type: '', legs: [] };
   const bk = BOOKIES.find(b => low.includes(b)); if (bk) o.bookie = BNAME[bk];
   const money = re => { const m = raw.match(re); return m ? +m[1].replace(/,/g, '') : null; };
-  const stake = money(/(?:total\s+)?stake[^\d£\n]{0,20}£?\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/(?:free bet|bet token|bet credit)[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/£\s?([\d,]+(?:\.\d{2})?)\s*(?:stake|bet|single|win)/i);
+  // free bet / voucher amount, either "Free bet £10" or "£10.00 Voucher Used"
+  const freeAmt = money(/(?:free bet|bet token|bet credit|voucher|bonus bet)[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/£\s?([\d,]+(?:\.\d{1,2})?)[ \t]*(?:free bet|voucher|bet token|token|bet credit|bonus)/i);
+  // column layout: a "Stake  To Return" header with the amounts on the next line
+  let colStake = null, colRet = null;
+  lines.forEach((l, i) => { if (colStake === null && /stake/i.test(l) && /return|payout/i.test(l) && !/£/.test(l) && lines[i + 1]) { const am = [...lines[i + 1].matchAll(/£\s?([\d,]+(?:\.\d{1,2})?)/g)].map(x => +x[1].replace(/,/g, '')); if (am.length >= 2) { colStake = am[0]; colRet = am[am.length - 1]; } } });
+  // label on one line, amount alone on the next ("Stake" / "£10.00")
+  const nextAmt = re => { for (let i = 0; i < lines.length - 1; i++) if (re.test(lines[i]) && !/£\s?\d/.test(lines[i])) { const x = lines[i + 1].match(/^£\s?([\d,]+(?:\.\d{1,2})?)$/); if (x) return +x[1].replace(/,/g, ''); } return null; };
+  let stake = money(/(?:total\s+)?stake[^\d£\n]{0,20}£?[ \t]?([\d,]+(?:\.\d{1,2})?)/i) ?? colStake ?? money(/£[ \t]?([\d,]+(?:\.\d{2})?)[ \t]*(?:stake|bet|single|win)\b/i);
+  if (!stake) stake = nextAmt(/stake/i);
+  if (freeAmt && !stake) { stake = freeAmt; o.free = true; }
   if (stake) o.stake = stake;
-  const ret = money(/(?:potential|est\.?|estimated|to)\s+(?:return|returns|payout|winnings)[^\d£\n]{0,20}£?\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/returns?[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i);
+  const ret = colRet ?? nextAmt(/return|payout/i) ?? money(/(?:potential|est\.?|estimated|to)\s+(?:return|returns|payout|winnings)[^\d£\n]{0,20}£?\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/returns?[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i);
   if (/bet builder|same game|request a bet|#?getaprice|build ?a ?bet|betbuilder/i.test(raw)) o.type = 'builder';
   // find match lines
   const known = matchOpts();
   const hits = [];
   lines.forEach((l, i) => {
     const clean = l.replace(/\b(mon|tue|wed|thu|fri|sat|sun)\w*\b.*$/i, '').replace(/\s+\d{1,2}[:.]\d\d\b.*$/, '').replace(/\s+(\d{1,3}\s*\/\s*\d{1,3}|evs|evens|\d{1,3}\.\d{2})\s*$/i, '');
-    const m = clean.match(/^(.{2,40}?)\s+(v|vs|v\.|vs\.|-|–|—)\s+(.{2,40}?)$/i);
+    // drop a market label in front of the teams, e.g. "Total Goals - Hibernian v Rangers"
+    const c2 = clean.replace(/^.*?\s[-–—:|]\s(?=[^-–—:|]*\s(?:v|vs)\.?\s)/i, '');
+    const m = c2.match(/^(.{2,40}?)\s+(v|vs|v\.|vs\.|-|–|—)\s+(.{2,40}?)$/i);
     if (!m) return;
     const home = m[1].replace(/^[^A-Za-z]+/, '').trim(), away = m[3].replace(/[^A-Za-z)]+$/, '').trim();
     if (!home || !away) return;
@@ -899,7 +910,8 @@ function parseSlipText(text) {
     else if (/half[ -]?time result|1st half result|first half result/.test(bt)) { leg.mkt = 'HT1X2'; leg.sel = /\bdraw\b/.test(bt) ? 'D' : teamIn() || 'H'; }
     else if (/anytime|first goalscorer|to score|goalscorer|shots|assist|to be booked|player/.test(bt)) { leg.mkt = 'OTHER'; leg.sel = (before[0] || block[0] || '').replace(/\s+[\d/.]+$/, '').slice(0, 60); }
     else { leg.mkt = '1X2'; leg.sel = /\bdraw\b/.test(bt) ? 'D' : teamIn() || 'H'; }
-    const od = oddsIn(h.line.replace(/\d{1,2}:\d\d/g, ' ')).concat(oddsIn(block.join(' ')));
+    const noLines = t => t.replace(/\d{1,2}:\d\d/g, ' ').replace(/\b(over|under|o|u)\s*\d{1,2}\.\d{1,2}/gi, ' ').replace(/[+-]\d{1,2}(\.\d{1,2})?\b/g, ' ');
+    const od = oddsIn(noLines(h.line)).concat(oddsIn(noLines(block.join(' '))));
     if (od.length && o.type !== 'builder') leg.odds = od[0];
     o.legs.push(leg);
   });
