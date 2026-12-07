@@ -17,6 +17,10 @@ alter table public.bets enable row level security;
 alter table public.settings enable row level security;
 alter table public.players enable row level security;
 
+-- Only signed-in users can reach the tables at all.
+revoke all on public.bets, public.settings, public.players from anon;
+grant select, insert, update, delete on public.bets, public.settings, public.players to authenticated;
+
 -- Anyone signed in (only the accounts you create) can see everything.
 create policy "read bets" on public.bets for select to authenticated using (true);
 create policy "add bets" on public.bets for insert to authenticated with check (true);
