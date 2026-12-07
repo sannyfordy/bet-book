@@ -1256,9 +1256,11 @@ async function startApp(session) {
 (async () => {
   route(); renderHead();
   if (!CFG.supabaseUrl || !CFG.supabaseAnonKey || !window.supabase) { showLogin(!window.supabase ? 'Could not load the sign-in library. Check your connection and reload.' : 'This site is not connected to its database yet. Add the Supabase details to config.js (see README).'); $('#loginForm').hidden = true; return; }
+  const linkType = (/[#&?]type=(invite|recovery)/.exec(location.hash + location.search) || [])[1];
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
   const { data } = await sb.auth.getSession();
   if (data && data.session) startApp(data.session); else showLogin();
+  if (linkType && data && data.session) $('#newPw').hidden = false;
   sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT') location.reload(); if (ev === 'PASSWORD_RECOVERY') { $('#newPw').hidden = false; } });
 })();
 $('#loginForm').addEventListener('submit', async e => {
