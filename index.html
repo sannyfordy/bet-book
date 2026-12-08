@@ -914,18 +914,19 @@ function oddsIn(s) {
 }
 function parseSlipText(text) {
   const raw = String(text || '');
-  const lines = raw.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim().replace(/^[✓✔✗✘•·○●◯☐☑*\s]+/, '').trim()).filter(Boolean);
+  const lines = stackedTeams(raw.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim().replace(/^[✓✔✗✘•·○●◯☐☑*\s]+/, '').replace(/^[^\sA-Za-z0-9£]?[\w&]{0,2}[)}\]]\s+(?=[A-Za-z])/, '').trim()).filter(Boolean));
   const low = raw.toLowerCase();
   const o = { bookie: '', stake: '', odds: '', free: /free bet|bet token|bonus bet|bet credit|voucher used|token used/i.test(raw), boost: /boost|enhanced|price ?bump/i.test(raw), type: '', legs: [] };
   const bk = BOOKIES.find(b => low.includes(b)); if (bk) o.bookie = BNAME[bk];
   else if (/(^|\n)\W{0,4}(la\s+)?pp\.?(\s|$)/i.test(raw) || /paddy/i.test(raw)) o.bookie = 'Paddy Power';
+  else if (/\b90 mins\b|\b2 up early payout\b/i.test(raw)) o.bookie = 'William Hill'; // its markets end "- 90 Mins"
   else if (/re-?add to bet ?slip/i.test(raw)) o.bookie = 'Midnite'; // Midnite's logo doesn't read, its buttons do
   const money = re => { const m = raw.match(re); return m ? +m[1].replace(/,/g, '') : null; };
   // free bet / voucher amount, either "Free bet £10" or "£10.00 Voucher Used"
   const freeAmt = money(/(?:free bet|bet token|bet credit|voucher|bonus bet)[^\d£\n]{0,12}£\s?([\d,]+(?:\.\d{1,2})?)/i) ?? money(/£\s?([\d,]+(?:\.\d{1,2})?)[ \t]*(?:free bet|voucher|bet token|token|bet credit|bonus)/i);
   // column layout: a "Stake  To Return" header with the amounts on the next line
   let colStake = null, colRet = null;
-  lines.forEach((l, i) => { if (colStake === null && /stake/i.test(l) && /return|payout/i.test(l) && !/£/.test(l) && lines[i + 1]) { const am = [...lines[i + 1].matchAll(/£\s?([\d,]+(?:\.\d{1,2})?)/g)].map(x => +x[1].replace(/,/g, '')); if (am.length >= 2) { colStake = am[0]; colRet = am[am.length - 1]; } } });
+  lines.forEach((l, i) => { if (colStake === null && /stake/i.test(l) && /return|payout/i.test(l) && !/£/.test(l) && lines[i + 1]) { const am = [...lines[i + 1].matchAll(/£\s?([\d,]+(?:\.\d{1,2})?)/g)].map(x => +x[1].replace(/,/g, '')); if (am.length >= 2) { colStake = am[0]; colRet = am[am.length - 1]; if (am.length >= 3 && am[am.length - 1] > am[am.length - 2]) o.boost = true; } } });
   // label on one line, amount alone on the next ("Stake" / "£10.00")
   const nextAmt = re => { for (let i = 0; i < lines.length - 1; i++) if (re.test(lines[i]) && !/£\s?\d/.test(lines[i])) { const x = lines[i + 1].match(/^£\s?([\d,]+(?:\.\d{1,2})?)$/); if (x) return +x[1].replace(/,/g, ''); } return null; };
   let stake = money(/(?:total\s+)?stake[^\d£\n]{0,20}£?[ \t]?([\d,]+(?:\.\d{1,2})?)/i) ?? colStake ?? money(/£[ \t]?([\d,]+(?:\.\d{2})?)[ \t]*(?:stake|bet|single|win)\b/i);
@@ -958,7 +959,8 @@ function parseSlipText(text) {
   // lines that never describe a pick: headers, bet type, status, dates, money
   const dateLine = l => /^((mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?\s+)?\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|^\d{1,2}:\d\d$|^(today|tomorrow|tonight)\b|^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?\s+\d/i.test(l);
   const noise = l => skip(l) || dateLine(l) || /£\s?\d/.test(l) || /\b(stake|returns?|payout|winnings|total odds|bet ref|bet id|cash ?out|cashed out|placed|receipt)\b/i.test(l)
-    || /^(my bets|bet history|bet slip|betslip|open( bets)?|unsettled|settled( bets)?|all sports.*|live now|re-?add to bet ?slip|close|(price |super |odds )?boost(ed)?!?|supercharged|enhanced( odds)?)$/i.test(l)
+    || /^\W*\d?\s*bet ?builder\b|^current:|^(1h|2h|ht|ft|live)\b/i.test(l)
+    || /^\W*(my ?bets|bet history|bet slip|betslip|open( bets)?|unsettled|settled( bets)?|all sports.*|live now|re-?add to bet ?slip|close|(price |super |odds )?boost(ed)?!?|supercharged|enhanced( odds)?)$/i.test(l)
     || /^(£[\d.,]+\s+)?(\d+\s*-?\s*folds?|acca|accumulator|double|treble|single|trixie|yankee|patent|lucky \d+|bet builder|build ?your ?bet)(\s*\(?\d+( folds?| legs?)?\)?)?(\s+(acca|accumulator|folds?))?(\s*[-–]?\s*(won|lost|void|settled|open))?(\s+\d{1,5}(\.\d{1,2})?(\/\d{1,3})?)?$/i.test(l);
   const picky = l => !noise(l) && oddsIn(l.replace(/\b(over|under)\s*\d{1,2}\.\d{1,2}/gi, ' ').replace(/\d{1,2}:\d\d/g, ' ')).length > 0;
   // does each pick sit above its match line (most UK apps) or below it (Unibet, Betway)?
@@ -975,7 +977,10 @@ function parseSlipText(text) {
     const end = n + 1 < hits.length ? hits[n + 1].i : lines.length;
     const reg = [];
     for (let k = h.i + 1; k < end; k++) { const l = lines[k]; if (/^(stake|returns?|to return|potential|total (stake|odds|returns?)|inc\.|bet id|bet ref|cash ?out)/i.test(l) || /£\s?\d/.test(l)) break; if (/^\d{1,2}[:.]\d\d\b|\b\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(l)) continue; reg.push(l); }
+    if (reg.length < 4 && o.type === 'builder' && selAbove) { reg.length = 0; let from = n ? hits[n - 1].i + 1 : 0; const hd = lines.findIndex((l, k) => k >= from && k < h.i && /bet ?builder|same game|build ?your ?bet/i.test(l)); if (hd >= 0) from = hd + 1; for (let k = from; k < h.i; k++) if (!noise(lines[k]) && !dateLine(lines[k])) reg.push(lines[k]); }
     if (reg.length < 4) return null;
+    const MK1 = /\b(over|under|yes|no|shots?|corners?|cards?|carded|booked|goals?|score|win|draw|anytime|assists?|offsides?|fouls?|tackles?)\b/i;
+    if (o.type === 'builder' && reg.every(l => MK1.test(l))) return reg.map(l => [l]); // one self-describing pick per line
     const badged = reg.filter(l => badge.test(l)).length;
     const gs = [];
     if (badged >= 2) { for (const l of reg) { if (badge.test(l) || !gs.length) gs.push([l.replace(badge, '')]); else gs[gs.length - 1].push(l); } }
@@ -993,7 +998,8 @@ function parseSlipText(text) {
     const dir = (block.join(' ').toLowerCase().replace(/\bover\s*\/\s*under\b|\bunder\s*\/\s*over\b/g, ' ').match(/\b(over|under)\b/) || btx.match(/\b(over|under)\b/) || [])[1];
     const lnm = bt.match(/\b(?:over|under|o\/u|goals?|total)\b[^\d\n]{0,14}(\d{1,2}\.\d{1,2})/) || btx.match(/\b(?:over|under)\s*(\d{1,2})(?![\d\/.])/) || bt.match(/(\d{1,2}\.5)\b/);
     const ou = dir && lnm ? [null, dir, lnm[1]] : null;
-    if (/both teams to score|btts|both to score/.test(bt)) { leg.mkt = 'BTTS'; leg.sel = /\bno\b/.test(bt) ? 'N' : 'Y'; }
+    if (/both teams to be (carded|booked)/.test(bt)) { leg.mkt = 'OTHER'; leg.sel = block.join(' ').slice(0, 60); }
+    else if (/both teams to score|btts|both to score/.test(bt)) { leg.mkt = 'BTTS'; leg.sel = /\bno\b/.test(bt) ? 'N' : 'Y'; }
     else if (/correct score/.test(bt)) { const c = bt.match(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/); leg.mkt = 'CS'; leg.sel = c ? c[1] + '-' + c[2] : ''; }
     else if (ou && !/shots|player|on target/.test(bt)) { leg.mkt = /corner/.test(bt) ? 'COR' : /card|booking/.test(bt) ? 'CARD' : /first half|1st half|half time|half-time/.test(bt) ? 'HTOU' : 'OU'; leg.sel = ou[1] === 'over' ? 'O' : 'U'; leg.line = +ou[2]; }
     else if (/double chance/.test(bt)) { const t = teamIn(); leg.mkt = 'DC'; leg.sel = /draw/.test(bt) ? (t === 'A' ? 'X2' : '1X') : '12'; }
@@ -1009,6 +1015,7 @@ function parseSlipText(text) {
       const nm = block.map(l => l.replace(/\s+(\d{1,3}\s*\/\s*\d{1,3}|evs|evens|\d{1,3}\.\d{2})\s*$/i, '').replace(/^\d+\+?\s*/, '').trim()).find(l => l && !mk.test(l) && !skip(l) && !/stake|return|odds|\b(mon|tue|wed|thu|fri|sat|sun)\b/i.test(l) && /[a-z]{2}/i.test(l));
       const inl = block.map(l => l.replace(/\s*(\d+\+|over\s*\d|under\s*\d|to score|anytime|first goal|shots|to be|to assist|goalscorer).*$/i, '').trim()).find(l => l && !skip(l) && /^[a-z][a-z .'-]{2,40}$/i.test(l) && !mk.test(l));
       leg.sel = (leg.mkt === 'OTHER' ? (before[0] || block[0] || '') : (nm || inl || '')).replace(/\s+[\d/.]+$/, '').slice(0, 60);
+      if (!leg.sel && leg.mkt !== 'OTHER') { leg.mkt = 'OTHER'; leg.sel = block.join(' ').replace(/\s+[\d/.]+$/, '').slice(0, 60); } // a match total such as "20+ Shots", not a player
       if (leg.mkt === 'PSOT' || leg.mkt === 'PSH') { const n = bt.match(/(\d{1,2})\+\s*shots/) ; const ov = bt.match(/over\s*(\d{1,2}\.5)\s*shots/); leg.line = ov ? +ov[1] : n ? +n[1] - 0.5 : 0.5; }
     }
     else if (strict && !/match odds|match result|full ?time result|to win|1x2|money ?line|^\s*\S+( \S+)?\s*$/.test(bt)) { leg.mkt = 'OTHER'; leg.sel = block.join(' ').slice(0, 60); }
@@ -1044,8 +1051,14 @@ function parseSlipText(text) {
   if (ret === 0 && /\breturns\b/i.test(raw) && !/potential|to return|est\.? returns/i.test(raw)) o.status = 'lost';
   const co = raw.match(/cashed ?out[^\d£\n]{0,10}£\s?([\d,]+(?:\.\d{1,2})?)/i);
   if (co) { o.status = 'cashout'; o.cashout = +co[1].replace(/,/g, ''); }
-  if (headOdds) o.odds = headOdds;
-  else if (stake && ret && ret > stake) o.odds = +(ret / stake + (o.free ? 1 : 0)).toFixed(2);
+  if (!headOdds) { const th = lines.find(l => /^(£[\d.,]+\s+)?(accumulator|acca|\d+\s*-?\s*folds?( acca| accumulator)?|double|treble|single|multiple)\b[^£]*\d\s*\/\s*\d+\s*$/i.test(l)); const fr = th && th.match(/(\d{1,4}(?:\.\d{1,2})?)\s*\/\s*(\d{1,3})\s*$/); if (fr) headOdds = +(fr[1] / fr[2] + 1).toFixed(2); }
+  const near = (a, b) => Math.abs(a - b) / b < 0.03;
+  if (stake && ret && ret > stake) {
+    const rr = ret / stake;
+    if (headOdds && near(rr, headOdds)) o.odds = headOdds;
+    else if (headOdds && near(rr + 1, headOdds)) { o.odds = headOdds; o.free = true; } // free bet: the stake isn't in the return
+    else o.odds = +(rr + (o.free ? 1 : 0)).toFixed(2); // boosted, or the header price misread
+  } else if (headOdds) o.odds = headOdds;
   else if (o.legs.length && o.legs.every(l => l.odds)) o.odds = +o.legs.reduce((p, l) => p * l.odds, 1).toFixed(2);
   if (!o.type) o.type = o.legs.length <= 1 ? 'single' : o.legs.length === 2 ? 'double' : o.legs.length === 3 ? 'treble' : 'acca';
   return o;
@@ -1077,6 +1090,24 @@ function slipDate(l) {
   const mo = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) / 3, t = BB.parseYMD(BB.today());
   let y = t.getFullYear(); if (mo - t.getMonth() > 6) y--; else if (t.getMonth() - mo > 6) y++;
   const d = new Date(y, mo, +m[1]); return d.getMonth() === mo ? BB.ymd(d) : '';
+}
+
+// teams stacked in a date box ("08 Dec  QPR" / "19:45  Wolves") become one "QPR v Wolves" line
+function stackedTeams(ls) {
+  const top = /^(\d{1,2}\s?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d{1,2}:\d\d|today|tomorrow|tonight|live)\W*\s+([A-Za-z][^£]{1,40}?)(\s+\d{1,2})?$/i;
+  const bot = /^(\d{1,2}:\d\d|1h|2h|ht|ft|et|live|\d{1,3}')\W*\s+([A-Za-z][^£]{1,40}?)(\s+\d{1,2})?$/i;
+  const team = t => !/\b(goals?|score|result|match|betting|odds|over|under|stake|return|chance|mins|cash|boost)\b/i.test(t) && !/\d/.test(t);
+  const out = [];
+  for (let i = 0; i < ls.length; i++) {
+    const a = ls[i].match(top), b = ls[i + 1] && ls[i + 1].match(bot);
+    if (a && b && team(a[3]) && team(b[2]) && !/\s(v|vs)\.?\s/i.test(ls[i])) {
+      out.push(a[3].trim() + ' v ' + b[2].trim());
+      const d = /\d:\d\d/.test(a[1]) ? '' : a[1].replace(/^(\d+)\s?/, '$1 '), t = /^\d{1,2}:\d\d$/.test(b[1]) ? b[1] : '';
+      if (d || t) out.push((d + ' ' + t).trim());
+      i++;
+    } else out.push(ls[i]);
+  }
+  return out;
 }
 
 function fillFromSlip(o) {
