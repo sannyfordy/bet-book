@@ -105,6 +105,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 [hidden]{display:none!important}
+.slipstrip{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}.drop .slipstrip img{max-height:150px;margin:0}
 .linkbtn{background:none;border:0;padding:0;min-height:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
 .login{min-height:100vh;display:grid;place-items:center;background:var(--pitch);padding:24px}
 .login .card{width:min(100%,400px)}
@@ -159,12 +160,12 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
     <div class="card" id="formCard" hidden style="margin-bottom:22px">
       <h3 id="formTitle">New bet</h3>
       <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add a bet slip screenshot">
-        <b>Drop, paste or tap to add a bet slip screenshot</b>
-        <div class="small mute">Your phone reads the slip and fills in the form below. Check it, then save.</div>
+        <b>Drop, paste or tap to add bet slip screenshots</b>
+        <div class="small mute">Your phone reads the slip and fills in the form below. Long acca over several screenshots? Add them all (together or one after another) and they become one bet. Check it, then save.</div>
         <div id="dropMsg" class="small" style="margin-top:6px"></div>
-        <img id="slipPrev" alt="Bet slip" hidden>
+        <div id="slipPrev" class="slipstrip" hidden></div>
       </div>
-      <input type="file" id="file" accept="image/*" hidden>
+      <input type="file" id="file" accept="image/*" multiple hidden>
       <form id="betForm" style="margin-top:16px">
         <div class="fgrid">
           <label>Bookie<input id="f-bookie" list="bookies" required autocomplete="off"></label>
@@ -638,7 +639,7 @@ function betCard(b) {
     <ul class="legs">${legs}</ul>
     ${b.notes ? `<div class="small" style="padding:0 16px 8px">${esc(b.notes)}</div>` : ''}
     ${S.canWrite ? `<footer>
-      ${b.slip && S.slipUrls[b.slip] ? `<a href="${esc(S.slipUrls[b.slip])}" target="_blank" rel="noopener"><img class="thumb" src="${esc(S.slipUrls[b.slip])}" alt="Bet slip"></a>` : ''}
+      ${slipList(b).filter(p => S.slipUrls[p]).map((p, k, a) => `<a href="${esc(S.slipUrls[p])}" target="_blank" rel="noopener"><img class="thumb" src="${esc(S.slipUrls[p])}" alt="Bet slip${a.length > 1 ? ' ' + (k + 1) + ' of ' + a.length : ''}"></a>`).join('')}
       ${!settled ? `<button data-act="won" data-id="${esc(b.id)}">Won</button><button data-act="lost" data-id="${esc(b.id)}">Lost</button><button data-act="void" data-id="${esc(b.id)}">Void</button><button data-act="cash" data-id="${esc(b.id)}">Cashed out</button>${S.sample ? `<button data-act="claude" data-id="${esc(b.id)}" ${S.settling.has(b.id) ? 'disabled' : ''}>${S.settling.has(b.id) ? '<span class="spin"></span>Checking' : 'Settle with Claude'}</button>` : ''}` : `<button data-act="reopen" data-id="${esc(b.id)}">Reopen</button>`}
       <button data-act="edit" data-id="${esc(b.id)}">Edit</button>
       ${conf ? `<button class="danger" data-act="del2" data-id="${esc(b.id)}">Delete for good</button><button data-act="nodel" data-id="${esc(b.id)}">Keep</button>` : `<button class="ghost danger" data-act="del" data-id="${esc(b.id)}">Delete</button>`}
@@ -745,7 +746,7 @@ function openForm(b) {
   $('#formCard').hidden = false; $('#formTitle').textContent = b ? 'Edit bet' : 'New bet';
   $('#f-bookie').value = S.draft.bookie || ''; $('#f-placed').value = S.draft.placed || BB.today(); $('#f-type').value = S.draft.type || 'single';
   $('#f-stake').value = S.draft.stake ?? ''; $('#f-odds').value = S.draft.odds ?? ''; $('#f-free').checked = !!S.draft.free; $('#f-boost').checked = !!S.draft.boost; $('#f-notes').value = S.draft.notes || '';
-  $('#slipPrev').hidden = !(S.draft.slip && S.slipUrls[S.draft.slip]); if (S.draft.slip && S.slipUrls[S.draft.slip]) $('#slipPrev').src = S.slipUrls[S.draft.slip];
+  S.draft.slips = slipList(S.draft); S.draft.prev = S.draft.slips.map(p => S.slipUrls[p]).filter(Boolean); S.draft.ocr = []; showSlips();
   $('#dropMsg').textContent = ''; $('#formMsg').textContent = '';
   renderLegs(); location.hash = '#bets'; $('#formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -823,7 +824,7 @@ async function submitBet(e) {
   const stake = +$('#f-stake').value, odds = +$('#f-odds').value || +legs.reduce((p, l) => p * (+l.odds || 1), 1).toFixed(2);
   if (!(stake > 0)) { $('#formMsg').textContent = 'Enter the stake.'; return; }
   const type = $('#f-type').value;
-  const b = { id: d.id || (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)), by: d.by || S.me, bookie: $('#f-bookie').value.trim(), placed: $('#f-placed').value || BB.today(), type, stake, odds, free: $('#f-free').checked, boost: $('#f-boost').checked, notes: $('#f-notes').value.trim().slice(0, 500), legs, slip: d.slip || null, created: d.created || Date.now(), status: d.status || 'open', ret: d.ret || 0 };
+  const b = { id: d.id || (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)), by: d.by || S.me, bookie: $('#f-bookie').value.trim(), placed: $('#f-placed').value || BB.today(), type, stake, odds, free: $('#f-free').checked, boost: $('#f-boost').checked, notes: $('#f-notes').value.trim().slice(0, 500), legs, slip: (d.slips || []).find(Boolean) || d.slip || null, slips: (d.slips || []).filter(Boolean), created: d.created || Date.now(), status: d.status || 'open', ret: d.ret || 0 };
   if (d.status === 'cashout' || d.manual) { b.status = d.status; b.ret = d.ret; b.manual = d.manual; b.settledAt = d.settledAt; b.settledBy = d.settledBy; }
   else { applyOutcome(b); if (BB.settled(b)) b.settledBy = d.settledBy || 'manual'; }
   if (b.settledAt === undefined) delete b.settledAt; if (b.settledBy === undefined) delete b.settledBy;
@@ -848,26 +849,58 @@ function loadTess() {
   if (!tessP) tessP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = () => res(window.Tesseract); s.onerror = rej; document.head.appendChild(s); });
   return tessP;
 }
-async function readSlip(file) {
-  if (!file || !/^image\//.test(file.type)) return;
+function slipList(b) { return !b ? [] : Array.isArray(b.slips) && b.slips.some(Boolean) ? b.slips.filter(Boolean) : b.slip ? [b.slip] : []; }
+function showSlips() {
+  const d = S.draft, box = $('#slipPrev'); if (!d || !box) return;
+  box.innerHTML = '';
+  (d.prev || []).forEach((u, k, all) => { const im = document.createElement('img'); im.src = u; im.alt = all.length > 1 ? `Bet slip ${k + 1} of ${all.length}` : 'Bet slip'; box.appendChild(im); });
+  box.hidden = !(d.prev || []).length;
+}
+// several screenshots can make up one bet (a long acca scrolled over 2-3 screens):
+// each is read on the device, the text is joined in order and parsed as one slip,
+// and legs that show up on two overlapping screenshots are kept once
+let slipQ = Promise.resolve();
+function readSlips(files) {
+  const list = [...(files || [])].filter(f => f && /^image\//.test(f.type));
+  if (!list.length) return slipQ;
   if (!S.draft) openForm(null);
+  const d = S.draft;
+  d.slips = d.slips || slipList(d); d.prev = d.prev || []; d.ocr = d.ocr || [];
+  // take each picture's place now, so the order stays the order they were added
+  const jobs = list.map(f => ({ f, at: d.ocr.push('') - 1, up: d.slips.push(null) - 1 }));
+  slipQ = slipQ.then(() => readJobs(d, jobs)).catch(() => {});
+  return slipQ;
+}
+async function readJobs(d, jobs) {
   const msg = $('#dropMsg');
-  let blob; try { blob = await shrink(file); } catch (e) { blob = file; }
-  const prev = $('#slipPrev'); prev.src = URL.createObjectURL(blob); prev.hidden = false;
-  uploadSlip(blob).then(p => { if (p && S.draft) S.draft.slip = p; });
-  msg.innerHTML = '<span class="spin"></span>Reading the slip on this device…';
-  try {
-    const T = await loadTess();
-    const r = await T.recognize(blob, 'eng', { logger: m => { if (m.status === 'recognizing text') msg.innerHTML = `<span class="spin"></span>Reading the slip… ${Math.round((m.progress || 0) * 100)}%`; } });
-    const text = (r && r.data && r.data.text) || '';
-    const out = parseSlipText(text);
-    fillFromSlip(out);
-    const found = out.legs.length;
-    msg.innerHTML = '';
-    msg.append(document.createTextNode(found ? `Found ${found} selection${found > 1 ? 's' : ''}. Check every line before saving: phone reading is good with names and numbers but can miss markets.` : 'Could not pick out the selections. The text it read is below; fill the form in from it.'));
-    const det = document.createElement('details'); det.style.marginTop = '8px'; det.innerHTML = '<summary>Text read from the slip</summary>';
-    const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;text-align:left;font-size:13px'; pre.textContent = text; det.appendChild(pre); msg.appendChild(det);
-  } catch (e) { msg.textContent = 'Could not read that image. Fill the form in by hand.'; }
+  const live = () => S.draft === d;
+  let T = null, failed = 0;
+  for (let j = 0; j < jobs.length; j++) {
+    if (!live()) return;
+    const { f, at, up } = jobs[j];
+    let blob; try { blob = await shrink(f); } catch (e) { blob = f; }
+    d.prev.push(URL.createObjectURL(blob)); showSlips();
+    uploadSlip(blob).then(p => { if (p) d.slips[up] = p; });
+    const n = d.ocr.length, lab = n > 1 ? `screenshot ${at + 1} of ${n}` : 'the slip';
+    msg.innerHTML = `<span class="spin"></span>Reading ${lab} on this device…`;
+    try {
+      T = T || await loadTess();
+      const r = await T.recognize(blob, 'eng', { logger: m => { if (m.status === 'recognizing text' && live()) msg.innerHTML = `<span class="spin"></span>Reading ${lab}… ${Math.round((m.progress || 0) * 100)}%`; } });
+      d.ocr[at] = (r && r.data && r.data.text) || '';
+    } catch (e) { failed++; }
+  }
+  if (!live()) return;
+  const texts = d.ocr.filter(t => t && t.trim()), shots = d.ocr.length;
+  if (!texts.length) { msg.textContent = 'Could not read that image. Fill the form in by hand.'; return; }
+  const text = texts.join('\n');
+  const out = parseSlipText(text);
+  fillFromSlip(out);
+  const found = out.legs.length, many = shots > 1 ? ` across ${shots} screenshots` : '';
+  msg.innerHTML = '';
+  msg.append(document.createTextNode(found ? `Found ${found} selection${found > 1 ? 's' : ''}${many}. ${shots > 1 ? 'Selections that appeared on two screenshots were counted once. ' : 'Is the slip longer than one screen? Add the other screenshots and they will be added to this bet. '}Check every line before saving: phone reading is good with names and numbers but can miss markets.` : 'Could not pick out the selections. The text it read is below; fill the form in from it.'));
+  if (failed) msg.append(document.createTextNode(` ${failed} screenshot${failed > 1 ? 's' : ''} could not be read.`));
+  const det = document.createElement('details'); det.style.marginTop = '8px'; det.innerHTML = '<summary>Text read from the slip</summary>';
+  const pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;text-align:left;font-size:13px'; pre.textContent = texts.map((t, k) => texts.length > 1 ? `--- screenshot ${k + 1} ---\n${t}` : t).join('\n'); det.appendChild(pre); msg.appendChild(det);
 }
 
 const BOOKIES = ['bet365', 'sky bet', 'skybet', 'paddy power', 'william hill', 'betfair', 'ladbrokes', 'coral', 'betfred', 'betvictor', 'unibet', 'boylesports', 'boyle sports', '888sport', 'betway', 'midnite', 'star sports', 'livescore bet', 'virgin bet', 'kwiff', 'betuk', 'talksport bet', 'spreadex', 'betmgm', 'bwin', 'quinnbet', 'grosvenor', 'parimatch', 'tote'];
@@ -904,7 +937,7 @@ function parseSlipText(text) {
   const known = matchOpts();
   const hits = [];
   lines.forEach((l, i) => {
-    const clean = l.replace(/\b(mon|tue|wed|thu|fri|sat|sun)\w*\b.*$/i, '').replace(/\s+\d{1,2}[:.]\d\d\b.*$/, '').replace(/\s+(\d{1,3}\s*\/\s*\d{1,3}|evs|evens|\d{1,3}\.\d{2})\s*$/i, '');
+    const clean = l.replace(/\b(mon|tues?|wed|thu|thurs?|fri|sat|sun)(day|nesday|sday|rsday|urday)?\b.*$/i, '').replace(/\s+\d{1,2}[:.]\d\d\b.*$/, '').replace(/\s+(\d{1,3}\s*\/\s*\d{1,3}|evs|evens|\d{1,3}\.\d{2})\s*$/i, '');
     // drop a market label in front of the teams, e.g. "Total Goals - Hibernian v Rangers"
     const c2 = clean.replace(/^.*?\s[-–—:|]\s(?=[^-–—:|]*\s(?:v|vs)\.?\s)/i, '');
     const m = c2.match(/^(.{2,40}?)\s+(v|vs|v\.|vs\.|-|–|—)\s+(.{2,40}?)$/i);
@@ -916,7 +949,7 @@ function parseSlipText(text) {
     if (!best && !/^v/i.test(m[2])) return; // a dash only counts as "v" for known fixtures
     hits.push({ i, line: l, home: best ? best[2] : home, away: best ? best[3] : away, date: best ? best[0] : '', lg: best ? best[1] : '' });
   });
-  const skip = l => /^(bet365|sky ?bet|single|double|treble|acca|accumulator|fourfold|\d+ ?fold|my bets|open|settled|bet receipt|bet placed|cash ?out.*)$/i.test(l) || BOOKIES.some(b => l.toLowerCase().includes(b));
+  const skip = l => /^(bet365|sky ?bet|single|double|treble|acca|accumulator|fourfold|\d+ ?fold|my bets|open|settled|bet receipt|bet placed|cash ?out.*)$/i.test(l) || BOOKIES.some(b => l.toLowerCase().includes(b)) || (/^\W*(\d+\s*-?\s*folds?|accumulator|acca|\w+fold)\b[\w\s()-]*$/i.test(l) && l.length < 40);
   const selAbove = hits.length ? lines.slice(0, hits[0].i).filter(l => !skip(l)).length >= 1 : false;
   const badge = /^(?:[O0©@®Q]\)?|\(?[WwLl]{1,2}\)|[WL](?=\s+[A-Z]))\s+(?=[A-Z0-9])/;
   function builderGroups(h, n) {
@@ -970,6 +1003,7 @@ function parseSlipText(text) {
     if (groups) { groups.forEach(g => o.legs.push(mkLeg(h, g, g, true))); return; }
     o.legs.push(mkLeg(h, block, before, false));
   });
+  o.legs = dedupeLegs(o.legs, o.type !== 'builder');
   // builder price printed in its header, e.g. "Bet Builder (6 legs) 4.17/1" (OCR often reads "/1" as "1")
   const bh = lines.find(l => /bet ?builder|same game/i.test(l));
   let headOdds = null;
@@ -984,6 +1018,25 @@ function parseSlipText(text) {
   return o;
 }
 
+// the same selection read twice (overlapping screenshots) is one leg
+function dedupeLegs(legs, onePerMatch) {
+  const same = (a, b) => {
+    if (a.mkt !== b.mkt || String(a.line) !== String(b.line)) return false;
+    const t = (x, y) => BB.canon(x) === BB.canon(y) || BB.sim(x, y) >= .85;
+    if (!t(a.home, b.home) || !t(a.away, b.away)) return false;
+    const sa = String(a.sel || '').toLowerCase().trim(), sb = String(b.sel || '').toLowerCase().trim();
+    return sa === sb || (sa.length > 3 && sb.length > 3 && BB.sim(sa, sb) >= .85);
+  };
+  const out = [];
+  for (const l of legs) { const k = out.findIndex(x => same(x, l)); if (k < 0) out.push(l); else if (!out[k].odds && l.odds) out[k].odds = l.odds; }
+  // a leg cut off at the bottom of one screenshot (no price) and shown whole at the top of the next
+  if (onePerMatch) {
+    const fx = (x, y) => (BB.canon(x.home) === BB.canon(y.home) || BB.sim(x.home, y.home) >= .85) && (BB.canon(x.away) === BB.canon(y.away) || BB.sim(x.away, y.away) >= .85);
+    for (let i = out.length - 1; i >= 0; i--) if (!out[i].odds && out.some((y, j) => j !== i && y.odds && fx(out[i], y))) out.splice(i, 1);
+  }
+  return out;
+}
+
 function fillFromSlip(o) {
   const d = S.draft; const n = v => Number.isFinite(+v) && v !== null && v !== '' ? +v : '';
   const str = v => typeof v === 'string' ? v.slice(0, 80) : '';
@@ -993,7 +1046,7 @@ function fillFromSlip(o) {
   if (n(o.stake) !== '') d.stake = n(o.stake);
   if (n(o.odds) !== '') { d.odds = n(o.odds); d.oddsTouched = true; }
   d.free = !!o.free; d.boost = !!o.boost;
-  if (Array.isArray(o.legs) && o.legs.length) d.legs = o.legs.slice(0, 20).map(l => ({ lg: str(l.lg).toUpperCase().slice(0, 4), date: /^\d{4}-\d\d-\d\d$/.test(l.date || '') ? l.date : '', home: str(l.home), away: str(l.away), mkt: MK[l.mkt] ? l.mkt : 'OTHER', sel: str(String(l.sel ?? '')), line: n(l.line), odds: n(l.odds) }));
+  if (Array.isArray(o.legs) && o.legs.length) d.legs = o.legs.slice(0, 40).map(l => ({ lg: str(l.lg).toUpperCase().slice(0, 4), date: /^\d{4}-\d\d-\d\d$/.test(l.date || '') ? l.date : '', home: str(l.home), away: str(l.away), mkt: MK[l.mkt] ? l.mkt : 'OTHER', sel: str(String(l.sel ?? '')), line: n(l.line), odds: n(l.odds) }));
   if (d.legs.length > 1 && d.type === 'single') d.type = d.legs.length === 2 ? 'double' : d.legs.length === 3 ? 'treble' : 'acca';
   if (o.status === 'won' || o.status === 'lost') d.legs.forEach(l => { if (o.status === 'won') l.st = 'won'; });
   if (o.status === 'cashout' && n(o.cashout) !== '') { d.status = 'cashout'; d.ret = n(o.cashout); d.manual = true; d.settledAt = BB.today(); d.settledBy = 'manual'; }
@@ -1185,9 +1238,9 @@ drop.addEventListener('click', () => $('#file').click());
 drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } });
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readSlip(e.dataTransfer.files[0]); });
-$('#file').addEventListener('change', e => { readSlip(e.target.files[0]); e.target.value = ''; });
-document.addEventListener('paste', e => { const it = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith('image/')); if (it) { if (!S.draft) openForm(null); readSlip(it.getAsFile()); } });
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); readSlips(e.dataTransfer.files); });
+$('#file').addEventListener('change', e => { readSlips(e.target.files); e.target.value = ''; });
+document.addEventListener('paste', e => { const its = [...(e.clipboardData || {}).items || []].filter(i => i.type.startsWith('image/')); if (its.length) { if (!S.draft) openForm(null); readSlips(its.map(i => i.getAsFile())); } });
 $('#f-stake').addEventListener('input', () => { const c = S.cfg[S.me] || {}; const v = +$('#f-stake').value; $('#formMsg').textContent = c.maxStake && v > +c.maxStake ? `That's above your ${money(+c.maxStake)} stake cap.` : ''; });
 const ro = new ResizeObserver(() => drawChart()); ro.observe($('#pnlfig'));
 // ---------- fixtures and results, loaded live from the open dataset ----------
@@ -1289,7 +1342,7 @@ async function saveBet(b) {
 async function dbDel(id) {
   const b = byId(id);
   const { error } = await sb.from('bets').delete().eq('id', id); if (error) throw error;
-  if (b && b.slip) sb.storage.from('slips').remove([b.slip]).catch(() => { });
+  if (b && slipList(b).length) sb.storage.from('slips').remove(slipList(b)).catch(() => { });
   S.bets = S.bets.filter(x => x.id !== id); renderAll();
 }
 async function saveCfg(uid, data) { const { error } = await sb.from('settings').upsert({ user_id: uid, data }); if (error) throw error; S.cfg[uid] = data; renderAll(); }
@@ -1302,7 +1355,7 @@ async function uploadSlip(blob) {
   return path;
 }
 async function signSlips() {
-  const need = S.bets.map(b => b.slip).filter(p => p && !S.slipUrls[p]);
+  const need = [...new Set(S.bets.flatMap(slipList))].filter(p => !S.slipUrls[p]);
   if (!need.length) return;
   const { data } = await sb.storage.from('slips').createSignedUrls(need, 3600 * 6);
   for (const r of data || []) if (r.signedUrl && /^https:\/\//.test(r.signedUrl)) S.slipUrls[r.path] = r.signedUrl;
